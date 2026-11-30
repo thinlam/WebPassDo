@@ -16,6 +16,10 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(x => x.ShippingFee).HasPrecision(18, 2);
         builder.Property(x => x.GrandTotal).HasPrecision(18, 2);
         builder.Property(x => x.Price).HasPrecision(18, 2);
+        builder.Property(x => x.RowVersion).IsRowVersion();
+        builder.Property(x => x.RefundBankName).HasMaxLength(150);
+        builder.Property(x => x.RefundAccountNumber).HasMaxLength(50);
+        builder.Property(x => x.RefundAccountHolder).HasMaxLength(200);
 
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(50).IsRequired();
         builder.Property(x => x.PaymentMethod).HasConversion<string>().HasMaxLength(50).IsRequired();

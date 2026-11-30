@@ -392,7 +392,7 @@ public class ProductOrderReservationTests
     }
 
     [Fact]
-    public async Task ConfirmDelivered_SetsProductSold_EvenWhenQuantityStillPositive()
+    public async Task ConfirmDelivered_KeepsProductReserved_AndComplete_SetsProductSold()
     {
         var dbName = Guid.NewGuid().ToString();
         var sellerId = Guid.NewGuid();
@@ -437,8 +437,93 @@ public class ProductOrderReservationTests
         var actionHandler = new OrderActionHandler(db, currentUser.Object, shipping, clock.Object, notifications.Object);
         await actionHandler.Handle(new ConfirmDeliveredCommand(created.Id), CancellationToken.None);
 
+        // BR-PRD-04: still Reserved after Delivered.
+        var delivered = await db.Products.AsNoTracking().FirstAsync(x => x.Id == productId);
+        delivered.Status.Should().Be(ProductStatus.Reserved);
+
+        await actionHandler.Handle(new CompleteOrderCommand(created.Id), CancellationToken.None);
+
         var reloaded = await db.Products.AsNoTracking().FirstAsync(x => x.Id == productId);
         reloaded.Status.Should().Be(ProductStatus.Sold);
+    }
+
+    [Fact]
+    public async Task ConfirmDelivered_ByCurrentSeller_IsForbidden()
+    {
+        var dbName = Guid.NewGuid().ToString();
+        var sellerId = Guid.NewGuid();
+        var buyerId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var buyerAddressId = Guid.NewGuid();
+
+        var (db, buyerUser, clock) = CreateDb(dbName, buyerId);
+        await SeedUsersAddressesAndProduct(
+            db, sellerId, buyerId, secondBuyerId: null, productId, ProductStatus.Active,
+            productQty: 1, buyerAddressId, secondBuyerShippingAddressId: null);
+
+        var shipping = new ShippingCalculator(Options.Create(new ShippingOptions()));
+        var notifications = new Mock<INotificationService>();
+        var created = await new CreateOrderCommandHandler(db, buyerUser.Object, shipping, clock.Object, notifications.Object)
+            .Handle(new CreateOrderCommand(productId, 1, buyerAddressId, DeliverySpeed.Standard, PaymentMethod.CashOnDelivery, null), CancellationToken.None);
+
+        var order = await db.Orders.FirstAsync(x => x.Id == created.Id);
+        order.Status = OrderStatus.Shipping;
+        await db.SaveChangesAsync();
+
+        var (sellerDb, sellerUser, sellerClock) = CreateDb(dbName, sellerId);
+        var sellerHandler = new OrderActionHandler(sellerDb, sellerUser.Object, shipping, sellerClock.Object, notifications.Object);
+
+        await FluentActions.Awaiting(() => sellerHandler.Handle(new ConfirmDeliveredCommand(created.Id), CancellationToken.None))
+            .Should().ThrowAsync<PassDo.Application.Common.Exceptions.ForbiddenException>();
+
+        (await sellerDb.Orders.AsNoTracking().FirstAsync(x => x.Id == created.Id)).Status.Should().Be(OrderStatus.Shipping);
+    }
+
+    [Fact]
+    public async Task ConfirmPayment_WithoutProof_IsRejected_AndWithProof_Succeeds()
+    {
+        var dbName = Guid.NewGuid().ToString();
+        var sellerId = Guid.NewGuid();
+        var buyerId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var buyerAddressId = Guid.NewGuid();
+
+        var (db, buyerUser, clock) = CreateDb(dbName, buyerId);
+        await SeedUsersAddressesAndProduct(
+            db, sellerId, buyerId, secondBuyerId: null, productId, ProductStatus.Active,
+            productQty: 1, buyerAddressId, secondBuyerShippingAddressId: null);
+
+        var seller = await db.Users.FirstAsync(x => x.Id == sellerId);
+        var product = await db.Products.FirstAsync(x => x.Id == productId);
+        var bank = new UserBankAccount
+        {
+            UserId = sellerId, BankName = "VCB", AccountNumber = "0123456789", AccountHolderName = "Seller"
+        };
+        db.UserBankAccounts.Add(bank);
+        product.BankAccountId = bank.Id;
+        product.AcceptedPaymentOption = AcceptedPaymentOption.Both;
+        await db.SaveChangesAsync();
+
+        var shipping = new ShippingCalculator(Options.Create(new ShippingOptions()));
+        var notifications = new Mock<INotificationService>();
+        var created = await new CreateOrderCommandHandler(db, buyerUser.Object, shipping, clock.Object, notifications.Object)
+            .Handle(new CreateOrderCommand(productId, 1, buyerAddressId, DeliverySpeed.Standard, PaymentMethod.BankTransfer, null), CancellationToken.None);
+
+        var (sellerDb, sellerUser, sellerClock) = CreateDb(dbName, sellerId);
+        var sellerHandler = new OrderActionHandler(sellerDb, sellerUser.Object, shipping, sellerClock.Object, notifications.Object);
+
+        // BR-PAY-04: Unpaid, no proof => 409.
+        await FluentActions.Awaiting(() => sellerHandler.Handle(new ConfirmPaymentCommand(created.Id, null), CancellationToken.None))
+            .Should().ThrowAsync<PassDo.Application.Common.Exceptions.ConflictException>();
+
+        var buyerHandler = new OrderActionHandler(db, buyerUser.Object, shipping, clock.Object, notifications.Object);
+        await buyerHandler.Handle(new UploadPaymentProofCommand(created.Id, await TestAttachments.AddAsync(db, created.Id, buyerId)), CancellationToken.None);
+
+        var (sellerDb2, sellerUser2, sellerClock2) = CreateDb(dbName, sellerId);
+        var sellerHandler2 = new OrderActionHandler(sellerDb2, sellerUser2.Object, shipping, sellerClock2.Object, notifications.Object);
+        var result = await sellerHandler2.Handle(new ConfirmPaymentCommand(created.Id, null), CancellationToken.None);
+        result.Status.Should().Be(OrderStatus.PendingSellerConfirmation.ToString());
+        result.PaymentStatus.Should().Be(PaymentStatus.Paid.ToString());
     }
 
     [Fact]

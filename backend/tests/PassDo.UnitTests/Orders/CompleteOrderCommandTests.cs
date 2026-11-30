@@ -179,6 +179,7 @@ public class CompleteOrderCommandTests
         var orderId = Guid.NewGuid();
 
         var (db, currentUser, clock) = CreateDb(dbName, adminId, role: Roles.Admin);
+        currentUser.Setup(x => x.AdminReason).Returns("Hỗ trợ người mua");
         var now = new DateTime(2026, 7, 29, 0, 0, 0, DateTimeKind.Utc);
         clock.Setup(x => x.UtcNow).Returns(now);
 

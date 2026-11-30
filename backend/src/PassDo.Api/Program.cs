@@ -12,6 +12,59 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Configuration.AddEnvironmentVariables();
 
+// BR-SEC-06: never run outside Development with the sample JWT key.
+var configuredJwtKey = builder.Configuration["Jwt:Key"];
+if (!builder.Environment.IsDevelopment()
+    && (string.IsNullOrWhiteSpace(configuredJwtKey)
+        || configuredJwtKey.StartsWith("replace-with", StringComparison.OrdinalIgnoreCase)))
+{
+    throw new InvalidOperationException("Jwt:Key must be overridden with a real secret outside Development.");
+}
+
+builder.Services.Configure<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor
+        | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto;
+    options.KnownNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
+// BR-SEC-02: basic rate limiting for credential endpoints and order creation.
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, token) =>
+    {
+        context.HttpContext.Response.ContentType = "application/json";
+        await context.HttpContext.Response.WriteAsync(
+            "{\"success\":false,\"message\":\"Bạn thao tác quá nhanh. Vui lòng thử lại sau.\"}",
+            token);
+    };
+
+    static string PartitionKey(HttpContext http) =>
+        http.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+        ?? http.Connection.RemoteIpAddress?.ToString()
+        ?? "unknown";
+
+    options.AddPolicy("auth", http => System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+        PartitionKey(http),
+        _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 20,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        }));
+
+    options.AddPolicy("orders", http => System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+        PartitionKey(http),
+        _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 30,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        }));
+});
+
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddScoped<INotificationRealtimePublisher, SignalRNotificationRealtimePublisher>();
@@ -92,6 +145,7 @@ if (enableSwagger)
     });
 }
 
+app.UseForwardedHeaders();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
 var fileStorageOptions = app.Configuration.GetSection(FileStorageOptions.SectionName).Get<FileStorageOptions>()
@@ -105,11 +159,17 @@ Directory.CreateDirectory(uploadRoot);
 app.UseStaticFiles(new StaticFileOptions
 {
     FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(uploadRoot),
-    RequestPath = fileStorageOptions.RequestPath
+    RequestPath = fileStorageOptions.RequestPath,
+    OnPrepareResponse = ctx =>
+    {
+        // BR-SEC-13: never let the browser sniff uploaded files into executable types.
+        ctx.Context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    }
 });
 
 app.UseCors("Frontend");
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 
 app.MapHub<PresenceHub>("/hubs/presence");

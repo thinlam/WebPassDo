@@ -59,3 +59,9 @@
 ## Hoàn thành khi
 
 Noti còn sau reload; không đọc được noti người khác — **cốt lõi ✅**, đủ loại sự kiện còn thiếu.
+
+## Cập nhật theo chuẩn business (2026-11-19)
+
+- Đã verify actor `OrderDelivered`: trước đây Seller có thể là actor (sai); nay chỉ Buyer/Admin.
+- [x] Thêm loại `PaymentProofUploaded` (báo Seller khi Buyer gửi minh chứng), `PaymentConfirmed` (báo Buyer), `DeliveryFailed` (tách khỏi `OrderCancelled`).
+- [ ] Còn lại: ma trận N01–N33, outbox/dedup, nhắc hạn (PASSDO-30, `docs/business/07`).

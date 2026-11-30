@@ -83,6 +83,11 @@ public class UploadProductImageCommandHandler : IRequestHandler<UploadProductIma
             throw new ForbiddenException("You can only upload images for your own products.");
         }
 
+        if (!await PassDo.Application.Common.Helpers.ImageSignature.MatchesAsync(request.FileStream, request.ContentType, cancellationToken))
+        {
+            throw new PassDo.Application.Common.Exceptions.ValidationException("Tệp không phải ảnh hợp lệ (JPG, PNG, WEBP, GIF).");
+        }
+
         var url = await _fileStorageService.UploadAsync(
             request.FileStream,
             request.FileName,

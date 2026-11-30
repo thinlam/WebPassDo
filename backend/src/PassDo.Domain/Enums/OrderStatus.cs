@@ -12,5 +12,8 @@ public enum OrderStatus
     DeliveryFailed = 7,
     Returned = 8,
     Refunded = 9,
-    Completed = 10
+    Completed = 10,
+    ReturnRequested = 11,
+    Returning = 12,
+    Disputed = 13
 }

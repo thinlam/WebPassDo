@@ -44,9 +44,26 @@ public class OrderDetailDto : OrderListItemDto
     public OrderPaymentDto? Payment { get; set; }
     public OrderShipmentDto? Shipment { get; set; }
     public OrderBankSnapshotDto? SellerBankAccount { get; set; }
+    public OrderBankSnapshotDto? RefundAccount { get; set; }
+    public DateTime? PaymentDueAt { get; set; }
+    public DateTime? SellerConfirmDueAt { get; set; }
+    public DateTime? PrepareDueAt { get; set; }
+    public DateTime? HandoverDueAt { get; set; }
+    public DateTime? AutoCompleteAt { get; set; }
+    public ReturnRequestDto? ReturnRequest { get; set; }
+    public DisputeDto? Dispute { get; set; }
+    public IReadOnlyList<OrderEvidenceDto> Evidence { get; set; } = Array.Empty<OrderEvidenceDto>();
     public IReadOnlyList<OrderItemDto> Items { get; set; } = Array.Empty<OrderItemDto>();
     public IReadOnlyList<OrderStatusHistoryDto> StatusHistory { get; set; } = Array.Empty<OrderStatusHistoryDto>();
 }
+
+public record ReturnRequestDto(string ReasonCode, string ReasonNote, string Status, DateTime? SellerDueAt,
+    DateTime? ShipDueAt, DateTime? ShippedAt, string? Carrier, string? TrackingCode);
+
+public record DisputeDto(Guid Id, string OpenedByType, string ReasonCode, string ReasonNote, string Status,
+    string? Resolution, string? ResolutionNote, DateTime ResolveDueAt);
+
+public record OrderEvidenceDto(string Role, string? Url, string? Text, DateTime CreatedAt);
 
 public class OrderPartyDto
 {
@@ -75,6 +92,8 @@ public class OrderItemDto
     public decimal UnitPrice { get; set; }
     public int Quantity { get; set; }
     public decimal LineTotal { get; set; }
+    public string? DescriptionSnapshot { get; set; }
+    public string? ConditionSnapshot { get; set; }
 }
 
 public class OrderPaymentDto
@@ -84,6 +103,7 @@ public class OrderPaymentDto
     public decimal Amount { get; set; }
     public string? TransferContent { get; set; }
     public string? ProofImageUrl { get; set; }
+    public string? RefundProofUrl { get; set; }
     public DateTime? ConfirmedAt { get; set; }
 }
 
@@ -155,6 +175,11 @@ public static class OrderStatusGroups
         OrderStatus.PendingSellerConfirmation,
         OrderStatus.Preparing,
         OrderStatus.ReadyForShipment,
-        OrderStatus.Shipping
+        OrderStatus.Shipping,
+        OrderStatus.Delivered,
+        OrderStatus.ReturnRequested,
+        OrderStatus.Returning,
+        OrderStatus.Returned,
+        OrderStatus.Disputed
     ];
 }

@@ -1,7 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ordersApi } from '../features/orders/api'
+import { PaymentPanels } from '../components/orders/PaymentPanels'
+import { ReturnPanel } from '../components/orders/ReturnPanel'
+import { setAdminReason } from '../api/adminReason'
 import { useAuthStore } from '../stores/authStore'
 import { Badge, Button, EmptyState, Input, Section, Select, Spinner } from '../components/common/ui'
 import { getErrorMessage, resolveMediaUrl } from '../utils/api'
@@ -38,6 +41,9 @@ export function OrderDetailPage() {
   const [rejectReasonCode, setRejectReasonCode] = useState<OrderRejectReason>('OutOfStock')
   const [showHandoverModal, setShowHandoverModal] = useState(false)
 
+  // Never carry one order's admin reason over to another page.
+  useEffect(() => () => setAdminReason(''), [id])
+
   const query = useQuery({
     queryKey: ['order', id],
     queryFn: () => ordersApi.getById(id),
@@ -69,14 +75,17 @@ export function OrderDetailPage() {
       }),
     ),
   )
+  const sellerCancelM = useMutation(
+    act(() =>
+      ordersApi.sellerCancel(id, { reasonCode: rejectReasonCode, reasonNote: actionNote || undefined }),
+    ),
+  )
+  const confirmRefundM = useMutation(act(() => ordersApi.confirmRefund(id)))
   const cancelM = useMutation(act(() => ordersApi.cancel(id, actionNote || undefined)))
   const markPreparedM = useMutation(act(() => ordersApi.markPrepared(id)))
   const confirmDeliveredM = useMutation(act(() => ordersApi.confirmDelivered(id)))
   const completeM = useMutation(act(() => ordersApi.complete(id)))
   const failDeliveryM = useMutation(act(() => ordersApi.failDelivery(id, actionNote || 'Giao thất bại')))
-
-  const [proofUrl, setProofUrl] = useState('')
-  const proofM = useMutation(act(() => ordersApi.paymentProof(id, proofUrl)))
 
   const [handoverForm, setHandoverForm] = useState<HandOverPayload>(emptyHandoverForm)
   const [carrierPreset, setCarrierPreset] = useState('')
@@ -270,17 +279,8 @@ export function OrderDetailPage() {
             {o.payment?.transferContent && (
               <p className="text-muted">Nội dung CK: {o.payment.transferContent}</p>
             )}
-            {o.payment?.proofImageUrl && (
-              <div className="mt-2">
-                <p className="text-xs text-muted">Ảnh minh chứng:</p>
-                <img
-                  src={resolveMediaUrl(o.payment.proofImageUrl) ?? ''}
-                  alt="proof"
-                  className="mt-1 max-w-xs rounded-lg"
-                />
-              </div>
-            )}
           </div>
+          <PaymentPanels order={o} isBuyer={isBuyer} isSeller={isSeller} onChanged={invalidate} />
           {o.sellerBankAccount && o.paymentMethod === 'BankTransfer' && (
             <div className="mt-3 rounded-lg border border-line bg-sand/30 p-3 text-sm">
               <p className="mb-1 font-medium">Thông tin chuyển khoản</p>
@@ -323,6 +323,21 @@ export function OrderDetailPage() {
           </Card>
         )}
 
+        <ReturnPanel
+          order={o}
+          isBuyer={isBuyer}
+          isSeller={isSeller}
+          isAdmin={user?.role === 'Admin'}
+          onChanged={invalidate}
+        />
+
+        {user?.role === 'Admin' && user.id !== o.buyerId && user.id !== o.sellerId && (
+          <Input
+            label="Lý do thao tác thay người dùng (bắt buộc với Admin)"
+            onChange={(e) => setAdminReason(e.target.value)}
+          />
+        )}
+
         {/* Actions */}
         {error && <p className="text-sm text-rose-700">{error}</p>}
 
@@ -333,10 +348,10 @@ export function OrderDetailPage() {
             onChange={(e) => setActionNote(e.target.value)}
             placeholder="Lý do / ghi chú (nếu cần)"
           />
-          {isSeller && ['AwaitingPayment', 'PendingSellerConfirmation'].includes(o.status) && (
+          {isSeller && ['AwaitingPayment', 'PendingSellerConfirmation', 'Preparing', 'ReadyForShipment'].includes(o.status) && (
             <div>
               <Select
-                label="Lý do từ chối (nếu từ chối đơn)"
+                label="Lý do (nếu từ chối hoặc hủy đơn)"
                 value={rejectReasonCode}
                 onChange={(e) => setRejectReasonCode(e.target.value as OrderRejectReason)}
               >
@@ -355,23 +370,6 @@ export function OrderDetailPage() {
           )}
           <div className="flex flex-wrap gap-2">
             {/* Buyer actions */}
-            {isBuyer && o.status === 'AwaitingPayment' && o.paymentMethod === 'BankTransfer' && (
-              <div className="flex w-full gap-2">
-                <Input
-                  label="URL ảnh minh chứng"
-                  value={proofUrl}
-                  onChange={(e) => setProofUrl(e.target.value)}
-                  className="flex-1"
-                />
-                <Button
-                  onClick={() => proofM.mutate()}
-                  disabled={!proofUrl || proofM.isPending}
-                  className="mt-auto"
-                >
-                  Gửi minh chứng
-                </Button>
-              </div>
-            )}
             {isBuyer && o.status === 'Shipping' && (
               <Button onClick={() => confirmDeliveredM.mutate()} disabled={confirmDeliveredM.isPending}>
                 {confirmDeliveredM.isPending ? 'Đang xác nhận...' : 'Xác nhận đã nhận hàng'}
@@ -382,7 +380,22 @@ export function OrderDetailPage() {
                 {completeM.isPending ? 'Đang xác nhận...' : 'Xác nhận đã nhận hàng'}
               </Button>
             )}
-            {isBuyer && ['AwaitingPayment', 'PendingSellerConfirmation'].includes(o.status) && (
+            {isBuyer && o.paymentStatus === 'RefundPending' && (
+              <Button onClick={() => confirmRefundM.mutate()} disabled={confirmRefundM.isPending}>
+                Tôi đã nhận tiền hoàn
+              </Button>
+            )}
+            {isSeller && ['Preparing', 'ReadyForShipment'].includes(o.status) && (
+              <Button
+                variant="danger"
+                onClick={() => sellerCancelM.mutate()}
+                disabled={sellerCancelM.isPending || (rejectReasonCode === 'Other' && !actionNote.trim())}
+              >
+                Hủy đơn
+              </Button>
+            )}
+            {isBuyer && ['AwaitingPayment', 'PendingSellerConfirmation'].includes(o.status) &&
+              !(o.status === 'AwaitingPayment' && o.paymentStatus === 'AwaitingConfirmation') && (
               <Button variant="danger" onClick={() => cancelM.mutate()} disabled={cancelM.isPending}>
                 Hủy đơn
               </Button>
@@ -429,9 +442,11 @@ export function OrderDetailPage() {
             )}
             {isSeller && o.status === 'Shipping' && (
               <>
-                <Button onClick={() => confirmDeliveredM.mutate()} disabled={confirmDeliveredM.isPending}>
-                  {confirmDeliveredM.isPending ? 'Đang xác nhận...' : 'Giao thành công'}
-                </Button>
+                {user?.role === 'Admin' && (
+                  <Button onClick={() => confirmDeliveredM.mutate()} disabled={confirmDeliveredM.isPending}>
+                    {confirmDeliveredM.isPending ? 'Đang xác nhận...' : 'Xác nhận đã giao (Admin)'}
+                  </Button>
+                )}
                 <Button variant="danger" onClick={() => failDeliveryM.mutate()} disabled={failDeliveryM.isPending}>
                   Giao thất bại
                 </Button>

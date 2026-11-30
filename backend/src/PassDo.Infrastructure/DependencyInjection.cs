@@ -26,6 +26,9 @@ public static class DependencyInjection
         services.Configure<FileStorageOptions>(configuration.GetSection(FileStorageOptions.SectionName));
         services.Configure<ShippingOptions>(configuration.GetSection(ShippingOptions.SectionName));
         services.Configure<GoogleAuthOptions>(configuration.GetSection(GoogleAuthOptions.SectionName));
+        var orderPolicy = configuration.GetSection(OrderPolicyOptions.SectionName).Get<OrderPolicyOptions>() ?? new OrderPolicyOptions();
+        services.AddSingleton(orderPolicy);
+        services.AddHostedService<OrderTimeoutWorker>();
 
         var connectionString = configuration.GetConnectionString("DefaultConnection")
             ?? throw new InvalidOperationException("Connection string 'DefaultConnection' is not configured.");

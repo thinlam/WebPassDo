@@ -20,6 +20,9 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   DeliveryFailed: 'Giao thất bại',
   Returned: 'Trả hàng',
   Refunded: 'Hoàn tiền',
+  ReturnRequested: 'Yêu cầu trả hàng',
+  Returning: 'Đang trả hàng',
+  Disputed: 'Đang khiếu nại',
 }
 
 export function getStatusLabel(status: string): string {
@@ -72,6 +75,7 @@ export const PAYMENT_STATUS_LABELS: Record<string, string> = {
   AwaitingConfirmation: 'Chờ xác nhận',
   Paid: 'Đã thanh toán',
   Refunded: 'Đã hoàn tiền',
+  RefundPending: 'Chờ hoàn tiền',
 }
 
 export function getPaymentStatusLabel(status: string): string {

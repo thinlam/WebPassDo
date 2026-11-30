@@ -7,8 +7,9 @@ public static class OrderHelpers
 {
     public static string GenerateOrderCode()
     {
-        var n = Random.Shared.Next(1, 999999);
-        return $"DH{n:D6}";
+        // BR-ORD-13: hard to guess and practically collision free (32^8 combinations).
+        const string alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+        return "DH" + System.Security.Cryptography.RandomNumberGenerator.GetString(alphabet, 8);
     }
 
     public static IReadOnlyList<DeliverySpeed> ParseDeliverySpeeds(string? raw)
@@ -42,7 +43,9 @@ public static class OrderHelpers
         OrderStatus newStatus,
         Guid? userId,
         string? role,
-        string? note)
+        string? note,
+        string? actionCode = null,
+        string? actorType = null)
         => new()
         {
             OrderId = orderId,
@@ -50,7 +53,9 @@ public static class OrderHelpers
             NewStatus = newStatus,
             ChangedByUserId = userId,
             ChangedByRole = role,
-            Note = note
+            Note = note,
+            ActionCode = actionCode,
+            ActorType = actorType
         };
 
     public static void AddHistory(
@@ -61,6 +66,6 @@ public static class OrderHelpers
         string? role,
         string? note)
     {
-        order.StatusHistories.Add(CreateHistory(order.Id, oldStatus, newStatus, userId, role, note));
+        order.StatusHistories.Add(CreateHistory(order.Id, oldStatus, newStatus, userId, role, note, "Create", "Buyer"));
     }
 }

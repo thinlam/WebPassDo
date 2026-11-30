@@ -62,6 +62,9 @@ export type OrderStatus =
   | 'DeliveryFailed'
   | 'Returned'
   | 'Refunded'
+  | 'ReturnRequested'
+  | 'Returning'
+  | 'Disputed'
 
 export type OrderRejectReason =
   | 'OutOfStock'
@@ -106,7 +109,7 @@ export type Message = {
 export type DeliverySpeed = 'Express' | 'SameDay' | 'Standard' | 'Intercity'
 export type PaymentMethod = 'BankTransfer' | 'CashOnDelivery'
 export type AcceptedPaymentOption = 'BankTransfer' | 'CashOnDelivery' | 'Both'
-export type PaymentStatus = 'Unpaid' | 'AwaitingConfirmation' | 'Paid' | 'Refunded'
+export type PaymentStatus = 'Unpaid' | 'AwaitingConfirmation' | 'Paid' | 'Refunded' | 'RefundPending'
 export type AddressType = 'Home' | 'Office'
 
 export type ProductImage = {
@@ -246,6 +249,8 @@ export type OrderAddress = {
 }
 
 export type OrderItem = {
+  descriptionSnapshot?: string | null
+  conditionSnapshot?: string | null
   productId: string
   productName: string
   productImageUrl?: string | null
@@ -260,6 +265,7 @@ export type OrderPayment = {
   amount: number
   transferContent?: string | null
   proofImageUrl?: string | null
+  refundProofUrl?: string | null
   confirmedAt?: string | null
 }
 
@@ -319,6 +325,33 @@ export type OrderDetail = OrderListItem & {
   payment?: OrderPayment | null
   shipment?: OrderShipment | null
   sellerBankAccount?: OrderBankSnapshot | null
+  refundAccount?: OrderBankSnapshot | null
+  paymentDueAt?: string | null
+  sellerConfirmDueAt?: string | null
+  prepareDueAt?: string | null
+  handoverDueAt?: string | null
+  autoCompleteAt?: string | null
+  returnRequest?: {
+    reasonCode: string
+    reasonNote: string
+    status: string
+    sellerDueAt?: string | null
+    shipDueAt?: string | null
+    shippedAt?: string | null
+    carrier?: string | null
+    trackingCode?: string | null
+  } | null
+  dispute?: {
+    id: string
+    openedByType: string
+    reasonCode: string
+    reasonNote: string
+    status: string
+    resolution?: string | null
+    resolutionNote?: string | null
+    resolveDueAt: string
+  } | null
+  evidence?: { role: string; url?: string | null; text?: string | null; createdAt: string }[]
   items: OrderItem[]
   statusHistory: OrderStatusHistory[]
 }

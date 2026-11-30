@@ -31,6 +31,18 @@ public class Order : BaseEntity
     public DateTime? CancelledAt { get; set; }
     public DateTime? CompletedAt { get; set; }
 
+    // Deadlines enforced by the background job (docs/business/08).
+    public DateTime? PaymentDueAt { get; set; }
+    public DateTime? SellerConfirmDueAt { get; set; }
+    public DateTime? PrepareDueAt { get; set; }
+    public DateTime? HandoverDueAt { get; set; }
+    public DateTime? AutoCompleteAt { get; set; }
+
+    // Where the buyer wants a refund to be sent.
+    public string? RefundBankName { get; set; }
+    public string? RefundAccountNumber { get; set; }
+    public string? RefundAccountHolder { get; set; }
+
     // Buyer shipping address snapshot
     public string ShippingRecipientName { get; set; } = string.Empty;
     public string ShippingPhone { get; set; } = string.Empty;
@@ -56,6 +68,9 @@ public class Order : BaseEntity
 
     // Legacy field kept for migration compatibility during transition
     public decimal Price { get; set; }
+
+    // Optimistic concurrency token (BR-ORD-06).
+    public byte[] RowVersion { get; set; } = Array.Empty<byte>();
 
     public Product Product { get; set; } = null!;
     public User Buyer { get; set; } = null!;

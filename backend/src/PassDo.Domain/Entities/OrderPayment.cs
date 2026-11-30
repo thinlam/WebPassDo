@@ -11,6 +11,8 @@ public class OrderPayment : BaseEntity
     public decimal Amount { get; set; }
     public string? TransferContent { get; set; }
     public string? ProofImageUrl { get; set; }
+    public string? RefundProofUrl { get; set; }
+    public DateTime? RefundProofSentAt { get; set; }
     public Guid? ConfirmedByUserId { get; set; }
     public DateTime? ConfirmedAt { get; set; }
     public string? Note { get; set; }

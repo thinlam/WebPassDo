@@ -33,7 +33,15 @@ public class LocalFileStorageService : IFileStorageService
             throw new ArgumentException("File name is required.", nameof(fileName));
         }
 
-        var extension = Path.GetExtension(fileName);
+        // BR-SEC-03: never trust the client-supplied extension; derive it from the validated content type.
+        var extension = contentType?.ToLowerInvariant() switch
+        {
+            "image/jpeg" or "image/jpg" => ".jpg",
+            "image/png" => ".png",
+            "image/webp" => ".webp",
+            "image/gif" => ".gif",
+            _ => throw new ArgumentException("Unsupported file type.", nameof(contentType))
+        };
         var storedFileName = $"{Guid.NewGuid():N}{extension}";
         var relativeFolder = DateTime.UtcNow.ToString("yyyy/MM");
         var absoluteFolder = Path.Combine(_rootPath, relativeFolder);

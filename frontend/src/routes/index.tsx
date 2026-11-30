@@ -14,6 +14,7 @@ import { CheckoutPage } from '../pages/CheckoutPage'
 import { SettingsPage } from '../pages/SettingsPage'
 import { ProfilePage } from '../pages/ProfilePage'
 import { AdminCategoriesPage } from '../pages/AdminCategoriesPage'
+import { AdminDisputesPage } from '../pages/AdminDisputesPage'
 import { AccountSecurityPage } from '../pages/AccountSecurityPage'
 import { SupportPage } from '../pages/SupportPage'
 import { MessagesPage } from '../pages/MessagesPage'
@@ -147,6 +148,15 @@ export function AppRoutes() {
           element={
             <AdminRoute>
               <AdminCategoriesPage />
+            </AdminRoute>
+          }
+        />
+
+        <Route
+          path="admin/disputes"
+          element={
+            <AdminRoute>
+              <AdminDisputesPage />
             </AdminRoute>
           }
         />

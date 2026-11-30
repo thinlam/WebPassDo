@@ -15,11 +15,13 @@ using PassDo.Domain.Enums;
 namespace PassDo.Application.Orders.Commands.OrderActions;
 
 public record ConfirmPaymentCommand(Guid OrderId, string? Note) : IRequest<OrderDetailDto>;
-public record UploadPaymentProofCommand(Guid OrderId, string ProofImageUrl) : IRequest<OrderDetailDto>;
+public record UploadPaymentProofCommand(Guid OrderId, Guid AttachmentId) : IRequest<OrderDetailDto>;
 public record ConfirmOrderCommand(Guid OrderId, string? Note) : IRequest<OrderDetailDto>;
 public record RejectOrderCommand(Guid OrderId, OrderRejectReason ReasonCode, string? ReasonNote) : IRequest<OrderDetailDto>;
 public record CancelOrderCommand(Guid OrderId, string? Reason) : IRequest<OrderDetailDto>;
 public record MarkPreparedCommand(Guid OrderId) : IRequest<OrderDetailDto>;
+public record SellerCancelCommand(Guid OrderId, OrderRejectReason ReasonCode, string? ReasonNote) : IRequest<OrderDetailDto>;
+public record ConfirmRefundCommand(Guid OrderId) : IRequest<OrderDetailDto>;
 public record HandOverToCourierCommand(
     Guid OrderId,
     string DeliveryPersonName,
@@ -47,6 +49,19 @@ public class RejectOrderCommandValidator : AbstractValidator<RejectOrderCommand>
     }
 }
 
+public class SellerCancelCommandValidator : AbstractValidator<SellerCancelCommand>
+{
+    public SellerCancelCommandValidator()
+    {
+        RuleFor(x => x.ReasonCode).IsInEnum();
+        RuleFor(x => x.ReasonNote).MaximumLength(500);
+        RuleFor(x => x.ReasonNote)
+            .Must(note => !string.IsNullOrWhiteSpace(note))
+            .WithMessage("Vui lòng nhập lý do khi chọn 'Khác'.")
+            .When(x => x.ReasonCode == OrderRejectReason.Other);
+    }
+}
+
 public class FailDeliveryCommandValidator : AbstractValidator<FailDeliveryCommand>
 {
     public FailDeliveryCommandValidator() => RuleFor(x => x.Reason).NotEmpty().MaximumLength(1000);
@@ -54,7 +69,7 @@ public class FailDeliveryCommandValidator : AbstractValidator<FailDeliveryComman
 
 public class UploadPaymentProofCommandValidator : AbstractValidator<UploadPaymentProofCommand>
 {
-    public UploadPaymentProofCommandValidator() => RuleFor(x => x.ProofImageUrl).NotEmpty().MaximumLength(500);
+    public UploadPaymentProofCommandValidator() => RuleFor(x => x.AttachmentId).NotEmpty();
 }
 
 public class HandOverToCourierCommandValidator : AbstractValidator<HandOverToCourierCommand>
@@ -85,13 +100,15 @@ public class HandOverToCourierCommandValidator : AbstractValidator<HandOverToCou
     }
 }
 
-public class OrderActionHandler :
+public partial class OrderActionHandler :
     IRequestHandler<ConfirmPaymentCommand, OrderDetailDto>,
     IRequestHandler<UploadPaymentProofCommand, OrderDetailDto>,
     IRequestHandler<ConfirmOrderCommand, OrderDetailDto>,
     IRequestHandler<RejectOrderCommand, OrderDetailDto>,
     IRequestHandler<CancelOrderCommand, OrderDetailDto>,
     IRequestHandler<MarkPreparedCommand, OrderDetailDto>,
+    IRequestHandler<SellerCancelCommand, OrderDetailDto>,
+    IRequestHandler<ConfirmRefundCommand, OrderDetailDto>,
     IRequestHandler<HandOverToCourierCommand, OrderDetailDto>,
     IRequestHandler<ConfirmDeliveredCommand, OrderDetailDto>,
     IRequestHandler<CompleteOrderCommand, OrderDetailDto>,
@@ -102,14 +119,18 @@ public class OrderActionHandler :
     private readonly IShippingCalculator _shipping;
     private readonly IDateTimeProvider _clock;
     private readonly INotificationService _notifications;
+    private readonly OrderPolicyOptions _policy;
+    private string? _adminReason;
 
     public OrderActionHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
         IShippingCalculator shipping,
         IDateTimeProvider clock,
-        INotificationService notifications)
+        INotificationService notifications,
+        OrderPolicyOptions? policy = null)
     {
+        _policy = policy ?? new OrderPolicyOptions();
         _context = context;
         _currentUser = currentUser;
         _shipping = shipping;
@@ -121,9 +142,15 @@ public class OrderActionHandler :
         => Transition(request.OrderId, async order =>
         {
             EnsureSellerOrAdmin(order);
-            if (order.Status != OrderStatus.AwaitingPayment && order.PaymentStatus != PaymentStatus.AwaitingConfirmation)
+            OrderStateMachine.Resolve(order.Status, OrderAction.ConfirmPayment);
+            if (order.Status != OrderStatus.AwaitingPayment
+                || order.PaymentMethod != PaymentMethod.BankTransfer
+                || order.PaymentStatus != PaymentStatus.AwaitingConfirmation
+                || order.Payment is null
+                || order.Payment.Status != PaymentStatus.AwaitingConfirmation
+                || string.IsNullOrWhiteSpace(order.Payment.ProofImageUrl))
             {
-                throw new ConflictException("Order is not awaiting payment confirmation.");
+                throw new ConflictException("Người mua chưa gửi minh chứng thanh toán.");
             }
 
             order.PaymentStatus = PaymentStatus.Paid;
@@ -135,12 +162,17 @@ public class OrderActionHandler :
                 order.Payment.Note = request.Note;
             }
 
-            ChangeStatus(order, OrderStatus.PendingSellerConfirmation, "Đã xác nhận thanh toán chuyển khoản.");
+            ChangeStatus(order, OrderAction.ConfirmPayment, "Đã xác nhận thanh toán chuyển khoản.");
             await Task.CompletedTask;
-        }, ct);
+        }, ct, afterSave: order => NotifyBuyer(
+            order,
+            NotificationTypes.PaymentConfirmed,
+            "Người bán đã xác nhận thanh toán",
+            $"Người bán đã nhận được tiền cho đơn hàng {order.OrderCode} - \"{ProductName(order)}\". Đơn đang chờ người bán xác nhận.",
+            ct));
 
     public Task<OrderDetailDto> Handle(UploadPaymentProofCommand request, CancellationToken ct)
-        => Transition(request.OrderId, order =>
+        => Transition(request.OrderId, async order =>
         {
             EnsureBuyer(order);
             if (order.Status != OrderStatus.AwaitingPayment)
@@ -153,24 +185,27 @@ public class OrderActionHandler :
                 throw new ConflictException("Payment record is missing.");
             }
 
-            order.Payment.ProofImageUrl = request.ProofImageUrl;
+            await EnsureOwnAttachment(order, request.AttachmentId, AttachmentKinds.PaymentProof, ct);
+            order.Payment.ProofImageUrl = AttachmentKinds.Url(request.AttachmentId);
+            order.UpdatedAt = _clock.UtcNow;
             order.Payment.Status = PaymentStatus.AwaitingConfirmation;
             order.PaymentStatus = PaymentStatus.AwaitingConfirmation;
-            AppendHistory(order, order.Status, order.Status, "Người mua đã tải minh chứng chuyển khoản.");
-            return Task.CompletedTask;
-        }, ct);
+            AppendHistory(order, order.Status, order.Status, "Người mua đã tải minh chứng chuyển khoản.", "UploadPaymentProof");
+        }, ct, afterSave: order => NotifySeller(
+            order,
+            NotificationTypes.PaymentProofUploaded,
+            "Có minh chứng thanh toán cần xác nhận",
+            $"Người mua đã gửi minh chứng chuyển khoản cho đơn hàng {order.OrderCode} - \"{ProductName(order)}\". Vui lòng đối chiếu sao kê và xác nhận.",
+            ct));
 
     public Task<OrderDetailDto> Handle(ConfirmOrderCommand request, CancellationToken ct)
         => Transition(request.OrderId, order =>
         {
             EnsureSellerOrAdmin(order);
-            if (order.Status != OrderStatus.PendingSellerConfirmation)
-            {
-                throw new ConflictException("Only pending confirmation orders can be confirmed.");
-            }
+            OrderStateMachine.Resolve(order.Status, OrderAction.SellerConfirm);
 
             order.ConfirmedAt = _clock.UtcNow;
-            ChangeStatus(order, OrderStatus.Preparing, request.Note ?? "Đơn hàng đã được xác nhận.");
+            ChangeStatus(order, OrderAction.SellerConfirm, request.Note ?? "Đơn hàng đã được xác nhận.");
             return Task.CompletedTask;
         }, ct, afterSave: order => NotifyBuyer(
             order,
@@ -185,15 +220,13 @@ public class OrderActionHandler :
         return Transition(request.OrderId, async order =>
         {
             EnsureSellerOrAdmin(order);
-            if (order.Status is not (OrderStatus.PendingSellerConfirmation or OrderStatus.AwaitingPayment))
-            {
-                throw new ConflictException("Order cannot be rejected in the current status.");
-            }
+            OrderStateMachine.Resolve(order.Status, OrderAction.SellerReject);
 
-            await RestoreStock(order, ct);
+            await OrderEffects.RestoreStockAsync(_context, order, ct);
+            OrderEffects.MarkRefundPending(order);
             order.CancelledAt = _clock.UtcNow;
             order.CancellationReason = formattedReason;
-            ChangeStatus(order, OrderStatus.Cancelled, formattedReason);
+            ChangeStatus(order, OrderAction.SellerReject, formattedReason);
         }, ct, afterSave: order => NotifyBuyer(
             order,
             NotificationTypes.OrderRejected,
@@ -206,15 +239,18 @@ public class OrderActionHandler :
         => Transition(request.OrderId, async order =>
         {
             EnsureBuyer(order);
-            if (order.Status is not (OrderStatus.AwaitingPayment or OrderStatus.PendingSellerConfirmation))
+            OrderStateMachine.Resolve(order.Status, OrderAction.BuyerCancel);
+            if (order.Status == OrderStatus.AwaitingPayment && order.PaymentStatus == PaymentStatus.AwaitingConfirmation)
             {
-                throw new ConflictException("Only unpaid/unconfirmed orders can be cancelled by buyer.");
+                // BR-ORD-09: the seller may already have received the money.
+                throw new ConflictException("Bạn đã gửi minh chứng thanh toán. Vui lòng chờ người bán xử lý hoặc liên hệ hỗ trợ.");
             }
 
-            await RestoreStock(order, ct);
+            await OrderEffects.RestoreStockAsync(_context, order, ct);
+            OrderEffects.MarkRefundPending(order);
             order.CancelledAt = _clock.UtcNow;
             order.CancellationReason = request.Reason;
-            ChangeStatus(order, OrderStatus.Cancelled, request.Reason ?? "Người mua đã hủy đơn.");
+            ChangeStatus(order, OrderAction.BuyerCancel, request.Reason ?? "Người mua đã hủy đơn.");
         }, ct, afterSave: order => NotifySeller(
             order,
             NotificationTypes.OrderCancelled,
@@ -227,10 +263,7 @@ public class OrderActionHandler :
         => Transition(request.OrderId, order =>
         {
             EnsureSellerOrAdmin(order);
-            if (order.Status != OrderStatus.Preparing)
-            {
-                throw new ConflictException("Order is not awaiting preparation.");
-            }
+            OrderStateMachine.Resolve(order.Status, OrderAction.MarkPrepared);
 
             order.PreparedAt = _clock.UtcNow;
             if (order.Shipment is not null)
@@ -238,7 +271,7 @@ public class OrderActionHandler :
                 order.Shipment.PreparedByUserId = _currentUser.UserId;
             }
 
-            ChangeStatus(order, OrderStatus.ReadyForShipment, "Người bán đã chuẩn bị hàng.");
+            ChangeStatus(order, OrderAction.MarkPrepared, "Người bán đã chuẩn bị hàng.");
             return Task.CompletedTask;
         }, ct, afterSave: order => NotifyBuyer(
             order,
@@ -251,10 +284,7 @@ public class OrderActionHandler :
         => Transition(request.OrderId, order =>
         {
             EnsureSellerOrAdmin(order);
-            if (order.Status != OrderStatus.ReadyForShipment)
-            {
-                throw new ConflictException("Order is not awaiting handover to courier.");
-            }
+            OrderStateMachine.Resolve(order.Status, OrderAction.HandOver);
 
             var now = _clock.UtcNow;
 
@@ -303,7 +333,7 @@ public class OrderActionHandler :
                 }
             }
 
-            ChangeStatus(order, OrderStatus.Shipping, $"Đã bàn giao cho {deliveryCompany} ({deliveryPersonName}).");
+            ChangeStatus(order, OrderAction.HandOver, $"Đã bàn giao cho {deliveryCompany} ({deliveryPersonName}).");
             return Task.CompletedTask;
         }, ct, afterSave: order => NotifyBuyer(
             order,
@@ -318,16 +348,12 @@ public class OrderActionHandler :
         return Transition(request.OrderId, async order =>
         {
             var isBuyer = order.BuyerId == _currentUser.UserId;
-            var isSeller = order.SellerId == _currentUser.UserId;
-            if (!isBuyer && !isSeller && !IsAdmin())
+            if (!isBuyer && !IsAdmin())
             {
-                throw new ForbiddenException("Only buyer, seller, or admin can confirm delivery.");
+                throw new ForbiddenException("Chỉ người mua mới có thể xác nhận đã nhận hàng.");
             }
 
-            if (order.Status != OrderStatus.Shipping)
-            {
-                throw new ConflictException("Only shipping orders can be marked delivered.");
-            }
+            OrderStateMachine.Resolve(order.Status, OrderAction.ConfirmDelivered);
 
             var now = _clock.UtcNow;
             order.DeliveredAt = now;
@@ -348,13 +374,9 @@ public class OrderActionHandler :
                 }
             }
 
-            var product = await _context.Products.FirstOrDefaultAsync(x => x.Id == order.ProductId, ct);
-            if (product is not null)
-            {
-                product.Status = ProductStatus.Sold;
-            }
-
-            ChangeStatus(order, OrderStatus.Delivered, isBuyer ? "Người mua đã nhận hàng." : "Giao hàng thành công.");
+            // Product stays Reserved until the order is Completed (BR-PRD-04).
+            await Task.CompletedTask;
+            ChangeStatus(order, OrderAction.ConfirmDelivered, isBuyer ? "Người mua đã nhận hàng." : "Quản trị viên xác nhận đã giao hàng.");
         }, ct, afterSave: async order =>
         {
             // Notify the other party (not the actor who just confirmed).
@@ -383,25 +405,26 @@ public class OrderActionHandler :
     public Task<OrderDetailDto> Handle(CompleteOrderCommand request, CancellationToken ct)
     {
         var didComplete = false;
-        return Transition(request.OrderId, order =>
+        return Transition(request.OrderId, async order =>
         {
             EnsureBuyer(order);
 
             if (order.Status == OrderStatus.Completed)
             {
-                return Task.CompletedTask;
+                return;
             }
 
-            if (!OrderStatusTransitions.CanBuyerConfirmComplete(order.Status))
-            {
-                throw new ConflictException("Only delivered orders can be completed.");
-            }
+            OrderStateMachine.Resolve(order.Status, OrderAction.Complete);
 
             order.CompletedAt = _clock.UtcNow;
-            ChangeStatus(order, OrderStatus.Completed, "Người mua đã xác nhận hoàn tất đơn.");
-            didComplete = true;
+            var product = await _context.Products.FirstOrDefaultAsync(x => x.Id == order.ProductId, ct);
+            if (product is not null)
+            {
+                product.Status = ProductStatus.Sold;
+            }
 
-            return Task.CompletedTask;
+            ChangeStatus(order, OrderAction.Complete, "Người mua đã xác nhận hoàn tất đơn.");
+            didComplete = true;
         }, ct, afterSave: order =>
         {
             if (!didComplete)
@@ -422,19 +445,65 @@ public class OrderActionHandler :
         => Transition(request.OrderId, async order =>
         {
             EnsureSellerOrAdmin(order);
-            if (order.Status != OrderStatus.Shipping)
-            {
-                throw new ConflictException("Only shipping orders can fail delivery.");
-            }
+            OrderStateMachine.Resolve(order.Status, OrderAction.FailDelivery);
 
-            await RestoreStock(order, ct);
+            await OrderEffects.RestoreStockAsync(_context, order, ct);
+            OrderEffects.MarkRefundPending(order);
             order.CancellationReason = request.Reason;
-            ChangeStatus(order, OrderStatus.DeliveryFailed, request.Reason);
+            ChangeStatus(order, OrderAction.FailDelivery, request.Reason);
+        }, ct, afterSave: order => NotifyBuyer(
+            order,
+            NotificationTypes.DeliveryFailed,
+            "Giao hàng thất bại",
+            $"Đơn hàng {order.OrderCode} - \"{ProductName(order)}\" giao thất bại. {request.Reason}",
+            ct));
+
+    public Task<OrderDetailDto> Handle(SellerCancelCommand request, CancellationToken ct)
+    {
+        var formattedReason = OrderRejectReasonLabels.Format(request.ReasonCode, request.ReasonNote);
+        return Transition(request.OrderId, async order =>
+        {
+            EnsureSellerOrAdmin(order);
+            OrderStateMachine.Resolve(order.Status, OrderAction.SellerCancel);
+
+            await OrderEffects.RestoreStockAsync(_context, order, ct);
+            OrderEffects.MarkRefundPending(order);
+            order.CancelledAt = _clock.UtcNow;
+            order.CancellationReason = formattedReason;
+            ChangeStatus(order, OrderAction.SellerCancel, formattedReason);
         }, ct, afterSave: order => NotifyBuyer(
             order,
             NotificationTypes.OrderCancelled,
-            "Giao hàng thất bại",
-            $"Đơn hàng {order.OrderCode} - \"{ProductName(order)}\" giao thất bại. {request.Reason}",
+            "Người bán đã hủy đơn hàng",
+            $"Người bán đã hủy đơn hàng {order.OrderCode} - \"{ProductName(order)}\". Lý do: {formattedReason}",
+            ct));
+    }
+
+    public Task<OrderDetailDto> Handle(ConfirmRefundCommand request, CancellationToken ct)
+        => Transition(request.OrderId, async order =>
+        {
+            EnsureBuyer(order);
+            if (order.PaymentStatus != PaymentStatus.RefundPending)
+            {
+                throw new ConflictException("Đơn hàng này không có khoản hoàn tiền đang chờ.");
+            }
+
+            // Touching UpdatedAt makes the row version protect this change even without a status change.
+            order.UpdatedAt = _clock.UtcNow;
+            const string note = "Người mua xác nhận đã nhận tiền hoàn.";
+            if (await OrderEffects.CompleteRefundAsync(_context, order, ct) is { } action)
+            {
+                ChangeStatus(order, action, note);
+            }
+            else
+            {
+                AppendHistory(order, order.Status, order.Status, note, "ConfirmRefund");
+            }
+        }, ct, afterSave: order => NotifySeller(
+            order,
+            NotificationTypes.Refunded,
+            "Hoàn tiền đã được xác nhận",
+            $"Người mua đã xác nhận nhận tiền hoàn cho đơn hàng {order.OrderCode} - \"{ProductName(order)}\".",
             ct));
 
     private async Task<OrderDetailDto> Transition(
@@ -458,12 +527,29 @@ public class OrderActionHandler :
         EnsureShipmentStub(order);
         EnsurePaymentStub(order);
 
+        var paymentBefore = order.PaymentStatus;
         await action(order);
-        await _context.SaveChangesAsync(ct);
+        try
+        {
+            await _context.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // BR-ORD-06: someone else changed the order (and any product stock restore) first; nothing was saved.
+            throw new ConflictException("Đơn hàng vừa được cập nhật bởi người khác. Vui lòng tải lại trang.");
+        }
 
         if (afterSave is not null)
         {
             await afterSave(order);
+        }
+
+        if (paymentBefore != PaymentStatus.RefundPending && order.PaymentStatus == PaymentStatus.RefundPending)
+        {
+            await NotifySeller(order, NotificationTypes.RefundPending, "Cần hoàn tiền cho người mua",
+                $"Đơn hàng {order.OrderCode} - \"{ProductName(order)}\" cần được hoàn tiền cho người mua.", ct);
+            await NotifyBuyer(order, NotificationTypes.RefundPending, "Đơn hàng đang chờ hoàn tiền",
+                $"Đơn hàng {order.OrderCode} - \"{ProductName(order)}\" đang chờ người bán hoàn tiền. Hãy xác nhận khi bạn đã nhận được.", ct);
         }
 
         var loaded = await _context.Orders
@@ -476,10 +562,11 @@ public class OrderActionHandler :
             .Include(x => x.Seller)
             .FirstAsync(x => x.Id == orderId, ct);
 
-        return OrderMapper.ToDetailDto(loaded, includeSensitiveContact: true, includeFullBankAccount: IsParticipant(loaded));
+        return await OrderMapper.ToDetailDto(loaded, includeSensitiveContact: true, includeFullBankAccount: IsParticipant(loaded))
+            .WithReturnCaseAsync(_context, ct);
     }
 
-    private void AppendHistory(Order order, OrderStatus? oldStatus, OrderStatus newStatus, string? note)
+    private void AppendHistory(Order order, OrderStatus? oldStatus, OrderStatus newStatus, string? note, string actionCode)
     {
         _context.OrderStatusHistories.Add(OrderHelpers.CreateHistory(
             order.Id,
@@ -487,14 +574,43 @@ public class OrderActionHandler :
             newStatus,
             _currentUser.UserId,
             _currentUser.Role,
-            note));
+            note,
+            actionCode,
+            ActorType(order)));
+
+        // BR-ORD-12 / BR-SEC-04: an admin acting on someone else's order must say why, and it is audited.
+        if (ActorType(order) == "Admin")
+        {
+            var reason = _adminReason ?? _currentUser.AdminReason;
+            if (string.IsNullOrWhiteSpace(reason))
+            {
+                throw new Common.Exceptions.ValidationException("Quản trị viên phải nhập lý do khi thao tác thay người dùng.");
+            }
+
+            _context.AuditLogs.Add(new AuditLog
+            {
+                ActorUserId = _currentUser.UserId!.Value,
+                Action = actionCode,
+                OrderId = order.Id,
+                OldStatus = oldStatus?.ToString() ?? string.Empty,
+                NewStatus = newStatus.ToString(),
+                Reason = reason.Trim()
+            });
+        }
     }
 
-    private void ChangeStatus(Order order, OrderStatus newStatus, string note)
+    private string ActorType(Order order)
+        => order.BuyerId == _currentUser.UserId ? "Buyer"
+            : order.SellerId == _currentUser.UserId ? "Seller"
+            : "Admin";
+
+    private void ChangeStatus(Order order, OrderAction action, string note)
     {
         var old = order.Status;
+        var newStatus = OrderStateMachine.Resolve(old, action);
         order.Status = newStatus;
-        AppendHistory(order, old, newStatus, note);
+        OrderEffects.SetDeadlines(order, _policy, _clock.UtcNow);
+        AppendHistory(order, old, newStatus, note, action.ToString());
     }
 
     private void EnsureShipmentStub(Order order)
@@ -540,30 +656,6 @@ public class OrderActionHandler :
 
         _context.OrderPayments.Add(payment);
         order.Payment = payment;
-    }
-
-    private async Task RestoreStock(Order order, CancellationToken ct)
-    {
-        var qty = await _context.OrderItems
-            .Where(x => x.OrderId == order.Id)
-            .SumAsync(x => (int?)x.Quantity, ct) ?? 0;
-
-        if (qty <= 0)
-        {
-            qty = 1;
-        }
-
-        var product = await _context.Products.FirstOrDefaultAsync(x => x.Id == order.ProductId, ct);
-        if (product is null)
-        {
-            return;
-        }
-
-        product.Quantity += qty;
-        if (product.Status is ProductStatus.Reserved or ProductStatus.Sold)
-        {
-            product.Status = ProductStatus.Active;
-        }
     }
 
     private bool IsAdmin() => string.Equals(_currentUser.Role, Roles.Admin, StringComparison.OrdinalIgnoreCase);

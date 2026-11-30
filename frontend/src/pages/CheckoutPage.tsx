@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { productsApi } from '../features/products/api'
 import { ordersApi } from '../features/orders/api'
 import { addressesApi } from '../features/addresses/api'
@@ -20,7 +20,8 @@ export function CheckoutPage() {
   const [addressId, setAddressId] = useState('')
   const [speed, setSpeed] = useState<DeliverySpeed>('Standard')
   const [payment, setPayment] = useState<PaymentMethod>('CashOnDelivery')
-  const [quantity, setQuantity] = useState(1)
+  // BR-PRD-01: one item per order.
+  const quantity = 1
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
   const [createdOrder, setCreatedOrder] = useState<OrderDetail | null>(null)
@@ -75,16 +76,26 @@ export function CheckoutPage() {
     enabled: !!productId && !!addressId,
   })
 
+  // BR-ORD-07: retries of the same payload reuse one key; changing the payload gets a new one.
+  const idempotency = useRef({ signature: '', key: '' })
   const createMutation = useMutation({
-    mutationFn: () =>
-      ordersApi.create({
+    mutationFn: () => {
+      const payload = {
         productId,
         quantity,
         shippingAddressId: addressId,
         deliverySpeed: speed,
         paymentMethod: payment,
         note: note || undefined,
-      }),
+      }
+      const signature = JSON.stringify(payload)
+      if (idempotency.current.signature !== signature) {
+        // crypto.randomUUID is unavailable on plain-http non-localhost origins.
+        const key = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+        idempotency.current = { signature, key }
+      }
+      return ordersApi.create(payload, idempotency.current.key)
+    },
     onSuccess: (order) => {
       setCreatedOrder(order)
       setError('')
@@ -175,17 +186,6 @@ export function CheckoutPage() {
             )}
 
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block space-y-1.5">
-                <span className="text-sm font-medium text-ink">Số lượng</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={product.quantity}
-                  value={quantity}
-                  onChange={(e) => setQuantity(Math.max(1, parseInt(e.target.value) || 1))}
-                  className="w-full rounded-md border border-line bg-white px-3 py-2 text-sm outline-none ring-forest/30 focus:ring-2"
-                />
-              </label>
               <Select
                 label="Tốc độ giao"
                 value={speed}

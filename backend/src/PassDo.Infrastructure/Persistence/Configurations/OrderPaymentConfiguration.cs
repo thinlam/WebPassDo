@@ -16,6 +16,7 @@ public class OrderPaymentConfiguration : IEntityTypeConfiguration<OrderPayment>
         builder.Property(x => x.Amount).HasPrecision(18, 2);
         builder.Property(x => x.TransferContent).HasMaxLength(100);
         builder.Property(x => x.ProofImageUrl).HasMaxLength(500);
+        builder.Property(x => x.RefundProofUrl).HasMaxLength(500);
         builder.Property(x => x.Note).HasMaxLength(1000);
 
         builder.HasOne(x => x.Order)
