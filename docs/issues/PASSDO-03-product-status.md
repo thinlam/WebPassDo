@@ -101,3 +101,12 @@
 Frontend và Backend cùng một bộ trạng thái, không dùng chuỗi tùy ý — **đạt** (enum + labels đồng bộ; admin queue UI deferred).
 
 
+
+## Cập nhật theo chuẩn business (2026-11-19)
+
+Tham chiếu: `docs/business/` (BR-PRD-01, 04, 07).
+
+- [x] `Sold` chỉ khi đơn `Completed` (trước đây đặt ở `Delivered` — sai BR-PRD-04). Sản phẩm giữ `Reserved` suốt `Delivered`.
+- [x] Tập "đơn active" (`OrderStatusGroups.ActiveProcessing`) thêm `Delivered`; migration `20261119000000_ExtendActiveOrderIndexWithDelivered` mở rộng unique index.
+- [x] Đơn chỉ mua 1 sản phẩm (BR-PRD-01): validator `Quantity == 1`, bỏ ô số lượng ở Checkout.
+- [ ] Còn lại: tin cũ có `Quantity > 1` (OQ-15), mở rộng index cho `ReturnRequested/Returning/Returned/Disputed` khi làm trả hàng.

@@ -46,3 +46,10 @@
 ## Definition of Done
 
 **Partial — chưa hoàn thành** theo DoD roadmap.
+
+## Cập nhật theo chuẩn business (2026-11-19)
+
+- Đính chính checklist: "kiểm tra content-type" trước đây chưa đủ (giữ đuôi tệp do client đặt, chỉ tin header) — nay: đuôi lấy theo MIME đã xác minh, kiểm magic bytes, `X-Content-Type-Options: nosniff` cho `/uploads` (BR-SEC-03, BR-SEC-13).
+- [x] Rate limit cho `/api/auth/*` và `POST /api/orders` (BR-SEC-02).
+- [x] Production từ chối khởi động nếu `Jwt:Key` còn giá trị mẫu (BR-SEC-06).
+- [ ] Còn lại: tách origin cho `/uploads`, tệp minh chứng riêng tư (BR-SEC-12), audit log, header bảo mật.

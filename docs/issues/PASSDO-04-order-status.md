@@ -58,3 +58,10 @@
 ## Definition of Done
 
 Trạng thái đúng luồng, API từ chối thao tác không hợp lệ, có timeline — **Done (core)**. Còn: Disputed (PASSDO-18), auto-complete background job, Refunded flow.
+
+## Cập nhật theo chuẩn business (2026-11-19)
+
+- Đính chính: "State machine tập trung" mới chỉ là các hàm helper; mỗi handler vẫn tự kiểm tra trạng thái (BR-ORD-01 chưa đạt) → `docs/business/12` PASSDO-22.
+- [x] Seller **không** được xác nhận `Delivered` (BR-ORD-08): chỉ Buyer hoặc Admin; FE bỏ nút của Seller (Admin còn nút riêng).
+- [x] Guard `confirm-payment` đúng BR-PAY-04 (cần đơn chuyển khoản, đã có minh chứng, `AwaitingConfirmation`).
+- [ ] Còn lại: `OrderStateMachine`, `RowVersion`, `Returned` không terminal, `ReturnRequested/Returning/Disputed` (PASSDO-22/23/33).

@@ -30,3 +30,5 @@ Tài liệu theo dõi roadmap. Audit ngày **2026-07-27**.
 **Paste GitHub issue:** [PASSDO-21-github-issue-body.md](./PASSDO-21-github-issue-body.md)
 
 **Excel tracker:** [PassDo-Roadmap-Tracker.xlsx](./PassDo-Roadmap-Tracker.xlsx)
+
+> Cập nhật 2026-11-19: đối chiếu với chuẩn nghiệp vụ tại `docs/business/` (xem `16-audit-issues-and-project.md`, `17-correction-plan.md`). Các issue 03, 04, 07, 20 đã có mục "Cập nhật theo chuẩn business".
