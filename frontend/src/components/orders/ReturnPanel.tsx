@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { ordersApi } from '../../features/orders/api'
 import { returnsApi } from '../../features/orders/returnsApi'
-import { formatDate } from '../../lib/orderStatus'
+import { CONDITION_LABELS, PARTY_LABELS, formatDate } from '../../lib/orderStatus'
 import type { OrderDetail } from '../../types'
 import { getErrorMessage } from '../../utils/api'
 import { Button, Input, Select } from '../common/ui'
@@ -95,14 +95,14 @@ export function ReturnPanel({ order: o, isBuyer, isSeller, isAdmin, onChanged }:
 
       {o.items?.[0]?.descriptionSnapshot && (o.returnRequest || o.dispute) && (
         <p className="whitespace-pre-wrap text-muted">
-          Mô tả lúc đặt hàng ({o.items[0].conditionSnapshot}): {o.items[0].descriptionSnapshot}
+          Mô tả lúc đặt hàng ({CONDITION_LABELS[o.items[0].conditionSnapshot ?? ''] ?? o.items[0].conditionSnapshot}): {o.items[0].descriptionSnapshot}
         </p>
       )}
 
       {o.evidence?.map((e, i) => (
         <div key={i}>
           <p className="text-muted">
-            {e.role} · {formatDate(e.createdAt)} {e.text}
+            {PARTY_LABELS[e.role] ?? e.role} · {formatDate(e.createdAt)} {e.text}
           </p>
           {e.url && <ProofImage url={e.url} label="Bằng chứng" />}
         </div>

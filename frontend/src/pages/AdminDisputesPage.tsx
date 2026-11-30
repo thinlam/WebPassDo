@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { EmptyState, Section, Spinner } from '../components/common/ui'
 import { returnsApi } from '../features/orders/returnsApi'
-import { formatDate, getStatusLabel } from '../lib/orderStatus'
+import { PARTY_LABELS, formatDate, getStatusLabel } from '../lib/orderStatus'
 
 const ESCALATIONS: Record<string, string> = {
   PaymentProofPending: 'Người bán chưa xử lý minh chứng thanh toán',
@@ -27,7 +27,7 @@ export function AdminDisputesPage() {
             <Link to={`/orders/${d.orderId}`} className="font-medium text-forest underline">
               {d.orderCode}
             </Link>{' '}
-            · {getStatusLabel(d.orderStatus)} · mở bởi {d.openedByType}
+            · {getStatusLabel(d.orderStatus)} · mở bởi {PARTY_LABELS[d.openedByType] ?? d.openedByType}
             <p>{d.reasonNote}</p>
             <p className={d.overdue ? 'text-rose-700' : 'text-muted'}>Hạn xử lý: {formatDate(d.resolveDueAt)}</p>
           </li>

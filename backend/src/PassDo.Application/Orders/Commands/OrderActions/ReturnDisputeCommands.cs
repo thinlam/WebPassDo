@@ -282,7 +282,7 @@ public partial class OrderActionHandler :
             dispute.ResolutionNote = request.ResolutionNote.Trim();
             dispute.ResolvedByAdminId = _currentUser.UserId;
             dispute.ResolvedAt = _clock.UtcNow;
-            var note = $"Quản trị viên phán quyết {request.Resolution}: {dispute.ResolutionNote}";
+            var note = $"Quản trị viên phán quyết \"{ResolutionLabel(request.Resolution)}\": {dispute.ResolutionNote}";
 
             switch (request.Resolution)
             {
@@ -318,11 +318,18 @@ public partial class OrderActionHandler :
             foreach (var userId in new[] { order.BuyerId, order.SellerId })
             {
                 await _notifications.NotifyAsync(userId, NotificationTypes.DisputeResolved, "Khiếu nại đã được giải quyết",
-                    $"Đơn {order.OrderCode}: {request.Resolution}. Lý do: {request.ResolutionNote.Trim()}",
+                    $"Đơn {order.OrderCode}: {ResolutionLabel(request.Resolution)}. Lý do: {request.ResolutionNote.Trim()}",
                     order.Id, "Order", $"/orders/{order.Id}", ct);
             }
         });
     }
+
+    private static string ResolutionLabel(string resolution) => resolution switch
+    {
+        DisputeResolutions.SellerWins => "Người bán đúng",
+        DisputeResolutions.ReturnAndRefund => "Trả hàng rồi hoàn tiền",
+        _ => "Hoàn tiền, không cần trả hàng"
+    };
 
     private void EnsureInReturnWindow(Order order)
     {
