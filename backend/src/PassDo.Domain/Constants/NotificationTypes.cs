@@ -18,5 +18,12 @@ public static class NotificationTypes
     public const string Refunded = "Refunded";
     public const string PaymentProofRejected = "PaymentProofRejected";
     public const string RefundSent = "RefundSent";
+    public const string ReturnRequested = "ReturnRequested";
+    public const string ReturnAccepted = "ReturnAccepted";
+    public const string ReturnWithdrawn = "ReturnWithdrawn";
+    public const string ReturnReceived = "ReturnReceived";
+    public const string ReturnExpired = "ReturnExpired";
+    public const string DisputeOpened = "DisputeOpened";
+    public const string DisputeResolved = "DisputeResolved";
     public const string NewMessage = "NewMessage";
 }

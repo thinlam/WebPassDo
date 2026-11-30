@@ -249,6 +249,8 @@ export type OrderAddress = {
 }
 
 export type OrderItem = {
+  descriptionSnapshot?: string | null
+  conditionSnapshot?: string | null
   productId: string
   productName: string
   productImageUrl?: string | null
@@ -329,6 +331,27 @@ export type OrderDetail = OrderListItem & {
   prepareDueAt?: string | null
   handoverDueAt?: string | null
   autoCompleteAt?: string | null
+  returnRequest?: {
+    reasonCode: string
+    reasonNote: string
+    status: string
+    sellerDueAt?: string | null
+    shipDueAt?: string | null
+    shippedAt?: string | null
+    carrier?: string | null
+    trackingCode?: string | null
+  } | null
+  dispute?: {
+    id: string
+    openedByType: string
+    reasonCode: string
+    reasonNote: string
+    status: string
+    resolution?: string | null
+    resolutionNote?: string | null
+    resolveDueAt: string
+  } | null
+  evidence?: { role: string; url?: string | null; text?: string | null; createdAt: string }[]
   items: OrderItem[]
   statusHistory: OrderStatusHistory[]
 }

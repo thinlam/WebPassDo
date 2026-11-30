@@ -120,6 +120,7 @@ public partial class OrderActionHandler :
     private readonly IDateTimeProvider _clock;
     private readonly INotificationService _notifications;
     private readonly OrderPolicyOptions _policy;
+    private string? _adminReason;
 
     public OrderActionHandler(
         IApplicationDbContext context,
@@ -479,7 +480,7 @@ public partial class OrderActionHandler :
     }
 
     public Task<OrderDetailDto> Handle(ConfirmRefundCommand request, CancellationToken ct)
-        => Transition(request.OrderId, order =>
+        => Transition(request.OrderId, async order =>
         {
             EnsureBuyer(order);
             if (order.PaymentStatus != PaymentStatus.RefundPending)
@@ -487,16 +488,17 @@ public partial class OrderActionHandler :
                 throw new ConflictException("Đơn hàng này không có khoản hoàn tiền đang chờ.");
             }
 
-            order.PaymentStatus = PaymentStatus.Refunded;
-            if (order.Payment is not null)
-            {
-                order.Payment.Status = PaymentStatus.Refunded;
-            }
-
-            // Order status is unchanged; touching UpdatedAt makes the row version protect this change too.
+            // Touching UpdatedAt makes the row version protect this change even without a status change.
             order.UpdatedAt = _clock.UtcNow;
-            AppendHistory(order, order.Status, order.Status, "Người mua xác nhận đã nhận tiền hoàn.", "ConfirmRefund");
-            return Task.CompletedTask;
+            const string note = "Người mua xác nhận đã nhận tiền hoàn.";
+            if (await OrderEffects.CompleteRefundAsync(_context, order, ct) is { } action)
+            {
+                ChangeStatus(order, action, note);
+            }
+            else
+            {
+                AppendHistory(order, order.Status, order.Status, note, "ConfirmRefund");
+            }
         }, ct, afterSave: order => NotifySeller(
             order,
             NotificationTypes.Refunded,
@@ -560,7 +562,8 @@ public partial class OrderActionHandler :
             .Include(x => x.Seller)
             .FirstAsync(x => x.Id == orderId, ct);
 
-        return OrderMapper.ToDetailDto(loaded, includeSensitiveContact: true, includeFullBankAccount: IsParticipant(loaded));
+        return await OrderMapper.ToDetailDto(loaded, includeSensitiveContact: true, includeFullBankAccount: IsParticipant(loaded))
+            .WithReturnCaseAsync(_context, ct);
     }
 
     private void AppendHistory(Order order, OrderStatus? oldStatus, OrderStatus newStatus, string? note, string actionCode)
@@ -574,6 +577,26 @@ public partial class OrderActionHandler :
             note,
             actionCode,
             ActorType(order)));
+
+        // BR-ORD-12 / BR-SEC-04: an admin acting on someone else's order must say why, and it is audited.
+        if (ActorType(order) == "Admin")
+        {
+            var reason = _adminReason ?? _currentUser.AdminReason;
+            if (string.IsNullOrWhiteSpace(reason))
+            {
+                throw new Common.Exceptions.ValidationException("Quản trị viên phải nhập lý do khi thao tác thay người dùng.");
+            }
+
+            _context.AuditLogs.Add(new AuditLog
+            {
+                ActorUserId = _currentUser.UserId!.Value,
+                Action = actionCode,
+                OrderId = order.Id,
+                OldStatus = oldStatus?.ToString() ?? string.Empty,
+                NewStatus = newStatus.ToString(),
+                Reason = reason.Trim()
+            });
+        }
     }
 
     private string ActorType(Order order)

@@ -225,7 +225,10 @@ public class CreateOrderCommandHandler : IRequestHandler<CreateOrderCommand, Ord
             ProductImageUrl = imageUrl,
             UnitPrice = product.SellingPrice,
             Quantity = request.Quantity,
-            LineTotal = productTotal
+            LineTotal = productTotal,
+            DescriptionSnapshot = product.Description,
+            ConditionSnapshot = product.Condition.ToString(),
+            ImageUrlsSnapshot = string.Join("\n", product.Images.OrderBy(x => x.DisplayOrder).Select(x => x.Url))
         });
 
         order.Payment = new OrderPayment

@@ -39,6 +39,41 @@ public static class OrderEffects
         }
     }
 
+    /// <summary>BR-PRD-04: sold only when the sale is final.</summary>
+    public static Task MarkSoldAsync(IApplicationDbContext context, Order order, CancellationToken ct)
+        => SetProductStatusAsync(context, order, ProductStatus.Sold, ct);
+
+    /// <summary>
+    /// The refund reached the buyer. In the return/dispute flow the order also becomes Refunded and
+    /// the product is hidden so the seller can check it before relisting (BR-PRD-06).
+    /// </summary>
+    /// <returns>The status transition to apply, or null when only the payment changes.</returns>
+    public static async Task<OrderAction?> CompleteRefundAsync(IApplicationDbContext context, Order order, CancellationToken ct)
+    {
+        SetPaymentStatus(order, PaymentStatus.Refunded);
+        OrderAction? action = order.Status switch
+        {
+            OrderStatus.Returned => OrderAction.ConfirmReturnRefund,
+            OrderStatus.Disputed => OrderAction.DisputeRefundCompleted,
+            _ => null
+        };
+        if (action is not null)
+        {
+            await SetProductStatusAsync(context, order, ProductStatus.Hidden, ct);
+        }
+
+        return action;
+    }
+
+    private static async Task SetProductStatusAsync(IApplicationDbContext context, Order order, ProductStatus status, CancellationToken ct)
+    {
+        var product = await context.Products.FirstOrDefaultAsync(x => x.Id == order.ProductId, ct);
+        if (product is not null)
+        {
+            product.Status = status;
+        }
+    }
+
     /// <summary>BR-PRD-05: give the item back to the shop window.</summary>
     public static async Task RestoreStockAsync(IApplicationDbContext context, Order order, CancellationToken ct)
     {

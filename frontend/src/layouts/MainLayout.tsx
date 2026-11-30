@@ -105,9 +105,14 @@ export function MainLayout() {
                     Tin nhắn
                   </NavLink>
                   {user?.role === 'Admin' && (
-                    <NavLink to="/admin/categories" className={linkClass}>
-                      Danh mục
-                    </NavLink>
+                    <>
+                      <NavLink to="/admin/categories" className={linkClass}>
+                        Danh mục
+                      </NavLink>
+                      <NavLink to="/admin/disputes" className={linkClass}>
+                        Khiếu nại
+                      </NavLink>
+                    </>
                   )}
                 </>
               )}
@@ -233,6 +238,15 @@ export function MainLayout() {
                     {item.label}
                   </NavLink>
                 ))}
+                {user?.role === 'Admin' && (
+                  <NavLink
+                    to="/admin/disputes"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="mb-1 block rounded-xl px-4 py-3 text-base text-ink transition hover:bg-sand/70"
+                  >
+                    Khiếu nại
+                  </NavLink>
+                )}
                 {user?.role === 'Admin' && (
                   <NavLink
                     to="/admin/categories"

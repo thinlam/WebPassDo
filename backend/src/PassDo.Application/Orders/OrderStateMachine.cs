@@ -18,6 +18,20 @@ public enum OrderAction
     SellerCancel,        // T12, T14
     PaymentTimeout,      // T06
     ConfirmTimeout,      // T10
+    RequestReturn,             // T21
+    OpenDispute,               // T22
+    AcceptReturn,              // T23
+    RejectReturn,              // T24
+    ReturnResponseTimeout,     // T25
+    WithdrawReturn,            // T26
+    ConfirmReturnReceived,     // T27
+    ReportReturnIssue,         // T28 (seller)
+    ReturnReceiveTimeout,      // T28 (system)
+    ReturnShipTimeout,         // T29
+    ConfirmReturnRefund,       // T30
+    DisputeSellerWins,         // T31
+    DisputeReturnAndRefund,    // T32
+    DisputeRefundCompleted,    // T33
 }
 
 /// <summary>
@@ -37,6 +51,20 @@ public static class OrderStateMachine
         [OrderAction.ConfirmDelivered] = ([OrderStatus.Shipping], OrderStatus.Delivered),
         [OrderAction.FailDelivery] = ([OrderStatus.Shipping], OrderStatus.DeliveryFailed),
         [OrderAction.Complete] = ([OrderStatus.Delivered], OrderStatus.Completed),
+        [OrderAction.RequestReturn] = ([OrderStatus.Delivered], OrderStatus.ReturnRequested),
+        [OrderAction.OpenDispute] = ([OrderStatus.Delivered], OrderStatus.Disputed),
+        [OrderAction.AcceptReturn] = ([OrderStatus.ReturnRequested], OrderStatus.Returning),
+        [OrderAction.RejectReturn] = ([OrderStatus.ReturnRequested], OrderStatus.Disputed),
+        [OrderAction.ReturnResponseTimeout] = ([OrderStatus.ReturnRequested], OrderStatus.Disputed),
+        [OrderAction.WithdrawReturn] = ([OrderStatus.ReturnRequested], OrderStatus.Delivered),
+        [OrderAction.ConfirmReturnReceived] = ([OrderStatus.Returning], OrderStatus.Returned),
+        [OrderAction.ReportReturnIssue] = ([OrderStatus.Returning], OrderStatus.Disputed),
+        [OrderAction.ReturnReceiveTimeout] = ([OrderStatus.Returning], OrderStatus.Disputed),
+        [OrderAction.ReturnShipTimeout] = ([OrderStatus.Returning], OrderStatus.Completed),
+        [OrderAction.ConfirmReturnRefund] = ([OrderStatus.Returned], OrderStatus.Refunded),
+        [OrderAction.DisputeSellerWins] = ([OrderStatus.Disputed], OrderStatus.Completed),
+        [OrderAction.DisputeReturnAndRefund] = ([OrderStatus.Disputed], OrderStatus.Returning),
+        [OrderAction.DisputeRefundCompleted] = ([OrderStatus.Disputed], OrderStatus.Refunded),
         [OrderAction.PaymentTimeout] = ([OrderStatus.AwaitingPayment], OrderStatus.Cancelled),
         [OrderAction.ConfirmTimeout] = ([OrderStatus.PendingSellerConfirmation], OrderStatus.Cancelled),
         [OrderAction.SellerCancel] = ([OrderStatus.Preparing, OrderStatus.ReadyForShipment], OrderStatus.Cancelled),

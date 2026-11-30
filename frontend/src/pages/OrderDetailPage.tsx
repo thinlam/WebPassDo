@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ordersApi } from '../features/orders/api'
 import { PaymentPanels } from '../components/orders/PaymentPanels'
+import { ReturnPanel } from '../components/orders/ReturnPanel'
+import { setAdminReason } from '../api/adminReason'
 import { useAuthStore } from '../stores/authStore'
 import { Badge, Button, EmptyState, Input, Section, Select, Spinner } from '../components/common/ui'
 import { getErrorMessage, resolveMediaUrl } from '../utils/api'
@@ -38,6 +40,9 @@ export function OrderDetailPage() {
   const [actionNote, setActionNote] = useState('')
   const [rejectReasonCode, setRejectReasonCode] = useState<OrderRejectReason>('OutOfStock')
   const [showHandoverModal, setShowHandoverModal] = useState(false)
+
+  // Never carry one order's admin reason over to another page.
+  useEffect(() => () => setAdminReason(''), [id])
 
   const query = useQuery({
     queryKey: ['order', id],
@@ -316,6 +321,21 @@ export function OrderDetailPage() {
           <Card title="Lý do hủy">
             <p className="text-sm text-rose-700">{o.cancellationReason}</p>
           </Card>
+        )}
+
+        <ReturnPanel
+          order={o}
+          isBuyer={isBuyer}
+          isSeller={isSeller}
+          isAdmin={user?.role === 'Admin'}
+          onChanged={invalidate}
+        />
+
+        {user?.role === 'Admin' && user.id !== o.buyerId && user.id !== o.sellerId && (
+          <Input
+            label="Lý do thao tác thay người dùng (bắt buộc với Admin)"
+            onChange={(e) => setAdminReason(e.target.value)}
+          />
         )}
 
         {/* Actions */}

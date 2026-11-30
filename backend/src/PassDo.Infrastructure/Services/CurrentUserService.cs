@@ -30,6 +30,22 @@ public class CurrentUserService : ICurrentUserService
     public string? Role =>
         _httpContextAccessor.HttpContext?.User?.FindFirstValue(ClaimTypes.Role);
 
+    // Sent URL-encoded because HTTP headers cannot carry Vietnamese text.
+    public string? AdminReason
+    {
+        get
+        {
+            var raw = _httpContextAccessor.HttpContext?.Request.Headers["X-Admin-Reason"].FirstOrDefault();
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                return null;
+            }
+
+            var text = Uri.UnescapeDataString(raw);
+            return text.Length > 1000 ? text[..1000] : text;
+        }
+    }
+
     public bool IsAuthenticated =>
         _httpContextAccessor.HttpContext?.User?.Identity?.IsAuthenticated ?? false;
 }

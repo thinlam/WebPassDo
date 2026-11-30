@@ -23,6 +23,10 @@ public interface IApplicationDbContext
     DbSet<Notification> Notifications { get; }
     DbSet<IdempotencyKey> IdempotencyKeys { get; }
     DbSet<Attachment> Attachments { get; }
+    DbSet<ReturnRequest> ReturnRequests { get; }
+    DbSet<Dispute> Disputes { get; }
+    DbSet<OrderEvidence> OrderEvidences { get; }
+    DbSet<AuditLog> AuditLogs { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

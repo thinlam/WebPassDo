@@ -18,6 +18,7 @@ public static class AttachmentKinds
 {
     public const string PaymentProof = "PaymentProof";
     public const string RefundProof = "RefundProof";
+    public const string Evidence = "Evidence";
 
     public static string Url(Guid id) => $"/api/attachments/{id}";
 }

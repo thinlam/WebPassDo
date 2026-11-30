@@ -40,6 +40,7 @@ public class PassDoDbContextFactory : IDesignTimeDbContextFactory<PassDoDbContex
         public Guid? UserId => null;
         public string? Email => null;
         public string? Role => null;
+        public string? AdminReason => null;
         public bool IsAuthenticated => false;
     }
 }

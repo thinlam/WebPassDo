@@ -39,6 +39,7 @@ public class AttachmentHandler :
         {
             AttachmentKinds.PaymentProof => order.BuyerId == userId,
             AttachmentKinds.RefundProof => order.SellerId == userId,
+            AttachmentKinds.Evidence => order.BuyerId == userId || order.SellerId == userId,
             _ => throw new ValidationException("Loại tệp không hợp lệ.")
         };
         if (!allowed && !IsAdmin())

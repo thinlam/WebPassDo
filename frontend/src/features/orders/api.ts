@@ -47,7 +47,7 @@ export const ordersApi = {
   getById: (id: string) =>
     unwrap(apiClient.get<ApiResponse<OrderDetail>>(`/orders/${id}`)),
 
-  uploadAttachment: (id: string, kind: 'PaymentProof' | 'RefundProof', file: File) => {
+  uploadAttachment: (id: string, kind: 'PaymentProof' | 'RefundProof' | 'Evidence', file: File) => {
     const form = new FormData()
     form.append('file', file)
     return unwrap(

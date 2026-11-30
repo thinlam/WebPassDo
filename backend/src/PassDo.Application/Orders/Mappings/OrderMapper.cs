@@ -108,7 +108,9 @@ public static class OrderMapper
                 ProductImageUrl = x.ProductImageUrl,
                 UnitPrice = x.UnitPrice,
                 Quantity = x.Quantity,
-                LineTotal = x.LineTotal
+                LineTotal = x.LineTotal,
+                DescriptionSnapshot = x.DescriptionSnapshot,
+                ConditionSnapshot = x.ConditionSnapshot
             }).ToList(),
             StatusHistory = order.StatusHistories
                 .OrderBy(x => x.CreatedAt)

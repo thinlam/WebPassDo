@@ -53,6 +53,7 @@ public class GetOrderByIdQueryHandler : IRequestHandler<GetOrderByIdQuery, Order
             || order.SellerId == _currentUser.UserId
             || isAdmin;
 
-        return OrderMapper.ToDetailDto(order, includeSensitiveContact: true, includeFullBankAccount: includeBank);
+        return await OrderMapper.ToDetailDto(order, includeSensitiveContact: true, includeFullBankAccount: includeBank)
+            .WithReturnCaseAsync(_context, cancellationToken);
     }
 }

@@ -8,7 +8,7 @@ import { getErrorMessage } from '../../utils/api'
 import { Button, Input } from '../common/ui'
 
 /** Order proofs are private: fetch them with the auth header and show a local object URL. */
-function ProofImage({ url, label }: { url: string; label: string }) {
+export function ProofImage({ url, label }: { url: string; label: string }) {
   const isPrivate = url.startsWith('/api/attachments/')
   const query = useQuery({
     queryKey: ['attachment', url],
