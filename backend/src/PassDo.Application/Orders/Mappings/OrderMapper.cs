@@ -89,6 +89,18 @@ public static class OrderMapper
             PickedUpAt = order.PickedUpAt,
             DeliveredAt = order.DeliveredAt,
             CancelledAt = order.CancelledAt,
+            PaymentDueAt = order.PaymentDueAt,
+            SellerConfirmDueAt = order.SellerConfirmDueAt,
+            PrepareDueAt = order.PrepareDueAt,
+            HandoverDueAt = order.HandoverDueAt,
+            AutoCompleteAt = order.AutoCompleteAt,
+            RefundAccount = string.IsNullOrWhiteSpace(order.RefundAccountNumber) ? null : new OrderBankSnapshotDto
+            {
+                BankName = order.RefundBankName ?? string.Empty,
+                AccountHolderName = order.RefundAccountHolder ?? string.Empty,
+                AccountNumber = includeFullBankAccount ? order.RefundAccountNumber! : MaskAccountNumber(order.RefundAccountNumber),
+                AccountNumberMasked = MaskAccountNumber(order.RefundAccountNumber)
+            },
             Items = order.Items.Select(x => new OrderItemDto
             {
                 ProductId = x.ProductId,
@@ -162,6 +174,7 @@ public static class OrderMapper
                 Amount = order.Payment.Amount,
                 TransferContent = order.Payment.TransferContent,
                 ProofImageUrl = order.Payment.ProofImageUrl,
+                RefundProofUrl = order.Payment.RefundProofUrl,
                 ConfirmedAt = order.Payment.ConfirmedAt
             };
         }

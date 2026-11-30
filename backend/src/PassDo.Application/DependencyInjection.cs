@@ -19,6 +19,7 @@ public static class DependencyInjection
 
         services.AddValidatorsFromAssembly(Assembly.GetExecutingAssembly());
         services.AddScoped<IAuthSessionService, AuthSessionService>();
+        services.AddScoped<Orders.Jobs.OrderTimeoutProcessor>();
 
         return services;
     }

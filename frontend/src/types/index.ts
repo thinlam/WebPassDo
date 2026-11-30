@@ -263,6 +263,7 @@ export type OrderPayment = {
   amount: number
   transferContent?: string | null
   proofImageUrl?: string | null
+  refundProofUrl?: string | null
   confirmedAt?: string | null
 }
 
@@ -322,6 +323,12 @@ export type OrderDetail = OrderListItem & {
   payment?: OrderPayment | null
   shipment?: OrderShipment | null
   sellerBankAccount?: OrderBankSnapshot | null
+  refundAccount?: OrderBankSnapshot | null
+  paymentDueAt?: string | null
+  sellerConfirmDueAt?: string | null
+  prepareDueAt?: string | null
+  handoverDueAt?: string | null
+  autoCompleteAt?: string | null
   items: OrderItem[]
   statusHistory: OrderStatusHistory[]
 }

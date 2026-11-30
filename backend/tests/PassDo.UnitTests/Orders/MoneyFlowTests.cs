@@ -7,6 +7,7 @@ using PassDo.Application.Common.Interfaces;
 using PassDo.Application.Common.Options;
 using PassDo.Application.Orders.Commands.CreateOrder;
 using PassDo.Application.Orders.Commands.OrderActions;
+using PassDo.Application.Orders.Jobs;
 using PassDo.Domain.Entities;
 using PassDo.Domain.Enums;
 using PassDo.Infrastructure.Persistence;
@@ -74,7 +75,7 @@ public class MoneyFlowTests
     {
         await Seed();
         var created = await As(_buyer).Create.Handle(Order(PaymentMethod.BankTransfer), default);
-        await As(_buyer).Actions.Handle(new UploadPaymentProofCommand(created.Id, "/uploads/p.png"), default);
+        await As(_buyer).Actions.Handle(new UploadPaymentProofCommand(created.Id, await TestAttachments.AddAsync(As(_buyer).Db, created.Id, _buyer)), default);
         await As(_seller).Actions.Handle(new ConfirmPaymentCommand(created.Id, null), default);
         return created.Id;
     }
@@ -84,7 +85,7 @@ public class MoneyFlowTests
     {
         await Seed();
         var created = await As(_buyer).Create.Handle(Order(PaymentMethod.BankTransfer), default);
-        await As(_buyer).Actions.Handle(new UploadPaymentProofCommand(created.Id, "/uploads/p.png"), default);
+        await As(_buyer).Actions.Handle(new UploadPaymentProofCommand(created.Id, await TestAttachments.AddAsync(As(_buyer).Db, created.Id, _buyer)), default);
 
         await FluentActions.Awaiting(() => As(_buyer).Actions.Handle(new CancelOrderCommand(created.Id, "x"), default))
             .Should().ThrowAsync<ConflictException>();
@@ -129,5 +130,77 @@ public class MoneyFlowTests
         (await As(_buyer).Db.Orders.CountAsync()).Should().Be(1);
         await FluentActions.Awaiting(() => As(_buyer).Create.Handle(Order(PaymentMethod.CashOnDelivery, "k1", "other"), default))
             .Should().ThrowAsync<ConflictException>();
+    }
+
+    private OrderTimeoutProcessor Job(TimeSpan later)
+    {
+        var clock = new Mock<IDateTimeProvider>();
+        clock.Setup(x => x.UtcNow).Returns(DateTime.UtcNow.Add(later));
+        return new OrderTimeoutProcessor(As(Guid.Empty).Db, clock.Object, _notifications.Object, new OrderPolicyOptions());
+    }
+
+    [Fact]
+    public async Task Job_CancelsUnpaidOrder_OnlyAfterDeadline_AndOnce()
+    {
+        await Seed();
+        var created = await As(_buyer).Create.Handle(Order(PaymentMethod.BankTransfer), default);
+
+        (await Job(TimeSpan.FromHours(23)).ProcessAsync(created.Id, default)).Should().BeFalse();
+        (await Job(TimeSpan.FromHours(25)).ProcessAsync(created.Id, default)).Should().BeTrue();
+        (await Job(TimeSpan.FromHours(26)).ProcessAsync(created.Id, default)).Should().BeFalse();
+
+        var order = await As(_buyer).Db.Orders.FirstAsync(x => x.Id == created.Id);
+        order.Status.Should().Be(OrderStatus.Cancelled);
+        (await As(_seller).Db.Products.FirstAsync(x => x.Id == _product)).Status.Should().Be(ProductStatus.Active);
+    }
+
+    [Fact]
+    public async Task Job_AutoCompletesDeliveredOrder_AndMarksProductSold()
+    {
+        await Seed();
+        var created = await As(_buyer).Create.Handle(Order(PaymentMethod.CashOnDelivery), default);
+        await As(_seller).Actions.Handle(new ConfirmOrderCommand(created.Id, null), default);
+        await As(_seller).Actions.Handle(new MarkPreparedCommand(created.Id), default);
+        await As(_seller).Actions.Handle(
+            new HandOverToCourierCommand(created.Id, "A", "0900000000", "GHN", null, null, null, null, null), default);
+        await As(_buyer).Actions.Handle(new ConfirmDeliveredCommand(created.Id), default);
+
+        var later = TimeSpan.FromDays(4);
+        (await Job(later).FindDueAsync(default)).Should().Contain(created.Id);
+        (await Job(later).ProcessAsync(created.Id, default)).Should().BeTrue();
+
+        (await As(_buyer).Db.Orders.FirstAsync(x => x.Id == created.Id)).Status.Should().Be(OrderStatus.Completed);
+        (await As(_seller).Db.Products.FirstAsync(x => x.Id == _product)).Status.Should().Be(ProductStatus.Sold);
+    }
+
+    [Fact]
+    public async Task RejectedProof_ReturnsToUnpaid_AndForeignFileIsRefused()
+    {
+        await Seed();
+        var created = await As(_buyer).Create.Handle(Order(PaymentMethod.BankTransfer), default);
+        var foreign = await TestAttachments.AddAsync(As(_seller).Db, created.Id, _seller);
+        await FluentActions.Awaiting(() => As(_buyer).Actions.Handle(new UploadPaymentProofCommand(created.Id, foreign), default))
+            .Should().ThrowAsync<ConflictException>();
+
+        var mine = await TestAttachments.AddAsync(As(_buyer).Db, created.Id, _buyer);
+        await As(_buyer).Actions.Handle(new UploadPaymentProofCommand(created.Id, mine), default);
+        var rejected = await As(_seller).Actions.Handle(new RejectPaymentProofCommand(created.Id, "Chưa nhận được tiền"), default);
+
+        rejected.PaymentStatus.Should().Be(nameof(PaymentStatus.Unpaid));
+        rejected.Status.Should().Be(nameof(OrderStatus.AwaitingPayment));
+    }
+
+    [Fact]
+    public async Task Refund_WithAccountAndProof_IsAutoConfirmedAfterDeadline()
+    {
+        var id = await PaidBankOrder();
+        await As(_buyer).Actions.Handle(new CancelOrderCommand(id, "x"), default);
+        await As(_buyer).Actions.Handle(new SetRefundAccountCommand(id, "VCB", "999", "B"), default);
+        var proof = await TestAttachments.AddAsync(As(_seller).Db, id, _seller, AttachmentKinds.RefundProof);
+        await As(_seller).Actions.Handle(new UploadRefundProofCommand(id, proof), default);
+
+        (await Job(TimeSpan.FromDays(1)).ProcessAsync(id, default)).Should().BeFalse();
+        (await Job(TimeSpan.FromDays(4)).ProcessAsync(id, default)).Should().BeTrue();
+        (await As(_buyer).Db.Orders.FirstAsync(x => x.Id == id)).PaymentStatus.Should().Be(PaymentStatus.Refunded);
     }
 }

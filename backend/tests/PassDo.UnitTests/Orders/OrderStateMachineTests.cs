@@ -20,6 +20,8 @@ public class OrderStateMachineTests
         (OrderAction.ConfirmDelivered, OrderStatus.Shipping, OrderStatus.Delivered),
         (OrderAction.FailDelivery, OrderStatus.Shipping, OrderStatus.DeliveryFailed),
         (OrderAction.Complete, OrderStatus.Delivered, OrderStatus.Completed),
+        (OrderAction.PaymentTimeout, OrderStatus.AwaitingPayment, OrderStatus.Cancelled),
+        (OrderAction.ConfirmTimeout, OrderStatus.PendingSellerConfirmation, OrderStatus.Cancelled),
         (OrderAction.SellerCancel, OrderStatus.Preparing, OrderStatus.Cancelled),
         (OrderAction.SellerCancel, OrderStatus.ReadyForShipment, OrderStatus.Cancelled),
     ];

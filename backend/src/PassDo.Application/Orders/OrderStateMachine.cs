@@ -16,6 +16,8 @@ public enum OrderAction
     FailDelivery,        // T18
     Complete,            // T19
     SellerCancel,        // T12, T14
+    PaymentTimeout,      // T06
+    ConfirmTimeout,      // T10
 }
 
 /// <summary>
@@ -35,6 +37,8 @@ public static class OrderStateMachine
         [OrderAction.ConfirmDelivered] = ([OrderStatus.Shipping], OrderStatus.Delivered),
         [OrderAction.FailDelivery] = ([OrderStatus.Shipping], OrderStatus.DeliveryFailed),
         [OrderAction.Complete] = ([OrderStatus.Delivered], OrderStatus.Completed),
+        [OrderAction.PaymentTimeout] = ([OrderStatus.AwaitingPayment], OrderStatus.Cancelled),
+        [OrderAction.ConfirmTimeout] = ([OrderStatus.PendingSellerConfirmation], OrderStatus.Cancelled),
         [OrderAction.SellerCancel] = ([OrderStatus.Preparing, OrderStatus.ReadyForShipment], OrderStatus.Cancelled),
     };
 

@@ -47,10 +47,27 @@ export const ordersApi = {
   getById: (id: string) =>
     unwrap(apiClient.get<ApiResponse<OrderDetail>>(`/orders/${id}`)),
 
-  paymentProof: (id: string, proofImageUrl: string) =>
-    unwrap(
-      apiClient.post<ApiResponse<OrderDetail>>(`/orders/${id}/payment-proof`, { proofImageUrl }),
-    ),
+  uploadAttachment: (id: string, kind: 'PaymentProof' | 'RefundProof', file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return unwrap(
+      apiClient.post<ApiResponse<{ id: string; url: string }>>(`/orders/${id}/attachments?kind=${kind}`, form, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      }),
+    )
+  },
+
+  paymentProof: (id: string, attachmentId: string) =>
+    unwrap(apiClient.post<ApiResponse<OrderDetail>>(`/orders/${id}/payment-proof`, { attachmentId })),
+
+  rejectPaymentProof: (id: string, reason: string) =>
+    unwrap(apiClient.post<ApiResponse<OrderDetail>>(`/orders/${id}/reject-payment-proof`, { reason })),
+
+  setRefundAccount: (id: string, account: { bankName: string; accountNumber: string; accountHolderName: string }) =>
+    unwrap(apiClient.post<ApiResponse<OrderDetail>>(`/orders/${id}/refund-account`, account)),
+
+  refundProof: (id: string, attachmentId: string) =>
+    unwrap(apiClient.post<ApiResponse<OrderDetail>>(`/orders/${id}/refund-proof`, { attachmentId })),
 
   confirmPayment: (id: string, note?: string) =>
     unwrap(apiClient.post<ApiResponse<OrderDetail>>(`/orders/${id}/confirm-payment`, { note })),

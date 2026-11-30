@@ -15,7 +15,7 @@ using PassDo.Domain.Enums;
 namespace PassDo.Application.Orders.Commands.OrderActions;
 
 public record ConfirmPaymentCommand(Guid OrderId, string? Note) : IRequest<OrderDetailDto>;
-public record UploadPaymentProofCommand(Guid OrderId, string ProofImageUrl) : IRequest<OrderDetailDto>;
+public record UploadPaymentProofCommand(Guid OrderId, Guid AttachmentId) : IRequest<OrderDetailDto>;
 public record ConfirmOrderCommand(Guid OrderId, string? Note) : IRequest<OrderDetailDto>;
 public record RejectOrderCommand(Guid OrderId, OrderRejectReason ReasonCode, string? ReasonNote) : IRequest<OrderDetailDto>;
 public record CancelOrderCommand(Guid OrderId, string? Reason) : IRequest<OrderDetailDto>;
@@ -69,7 +69,7 @@ public class FailDeliveryCommandValidator : AbstractValidator<FailDeliveryComman
 
 public class UploadPaymentProofCommandValidator : AbstractValidator<UploadPaymentProofCommand>
 {
-    public UploadPaymentProofCommandValidator() => RuleFor(x => x.ProofImageUrl).NotEmpty().MaximumLength(500);
+    public UploadPaymentProofCommandValidator() => RuleFor(x => x.AttachmentId).NotEmpty();
 }
 
 public class HandOverToCourierCommandValidator : AbstractValidator<HandOverToCourierCommand>
@@ -100,7 +100,7 @@ public class HandOverToCourierCommandValidator : AbstractValidator<HandOverToCou
     }
 }
 
-public class OrderActionHandler :
+public partial class OrderActionHandler :
     IRequestHandler<ConfirmPaymentCommand, OrderDetailDto>,
     IRequestHandler<UploadPaymentProofCommand, OrderDetailDto>,
     IRequestHandler<ConfirmOrderCommand, OrderDetailDto>,
@@ -119,14 +119,17 @@ public class OrderActionHandler :
     private readonly IShippingCalculator _shipping;
     private readonly IDateTimeProvider _clock;
     private readonly INotificationService _notifications;
+    private readonly OrderPolicyOptions _policy;
 
     public OrderActionHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
         IShippingCalculator shipping,
         IDateTimeProvider clock,
-        INotificationService notifications)
+        INotificationService notifications,
+        OrderPolicyOptions? policy = null)
     {
+        _policy = policy ?? new OrderPolicyOptions();
         _context = context;
         _currentUser = currentUser;
         _shipping = shipping;
@@ -168,7 +171,7 @@ public class OrderActionHandler :
             ct));
 
     public Task<OrderDetailDto> Handle(UploadPaymentProofCommand request, CancellationToken ct)
-        => Transition(request.OrderId, order =>
+        => Transition(request.OrderId, async order =>
         {
             EnsureBuyer(order);
             if (order.Status != OrderStatus.AwaitingPayment)
@@ -181,11 +184,12 @@ public class OrderActionHandler :
                 throw new ConflictException("Payment record is missing.");
             }
 
-            order.Payment.ProofImageUrl = request.ProofImageUrl;
+            await EnsureOwnAttachment(order, request.AttachmentId, AttachmentKinds.PaymentProof, ct);
+            order.Payment.ProofImageUrl = AttachmentKinds.Url(request.AttachmentId);
+            order.UpdatedAt = _clock.UtcNow;
             order.Payment.Status = PaymentStatus.AwaitingConfirmation;
             order.PaymentStatus = PaymentStatus.AwaitingConfirmation;
             AppendHistory(order, order.Status, order.Status, "Người mua đã tải minh chứng chuyển khoản.", "UploadPaymentProof");
-            return Task.CompletedTask;
         }, ct, afterSave: order => NotifySeller(
             order,
             NotificationTypes.PaymentProofUploaded,
@@ -217,8 +221,8 @@ public class OrderActionHandler :
             EnsureSellerOrAdmin(order);
             OrderStateMachine.Resolve(order.Status, OrderAction.SellerReject);
 
-            await RestoreStock(order, ct);
-            MarkRefundPending(order);
+            await OrderEffects.RestoreStockAsync(_context, order, ct);
+            OrderEffects.MarkRefundPending(order);
             order.CancelledAt = _clock.UtcNow;
             order.CancellationReason = formattedReason;
             ChangeStatus(order, OrderAction.SellerReject, formattedReason);
@@ -241,8 +245,8 @@ public class OrderActionHandler :
                 throw new ConflictException("Bạn đã gửi minh chứng thanh toán. Vui lòng chờ người bán xử lý hoặc liên hệ hỗ trợ.");
             }
 
-            await RestoreStock(order, ct);
-            MarkRefundPending(order);
+            await OrderEffects.RestoreStockAsync(_context, order, ct);
+            OrderEffects.MarkRefundPending(order);
             order.CancelledAt = _clock.UtcNow;
             order.CancellationReason = request.Reason;
             ChangeStatus(order, OrderAction.BuyerCancel, request.Reason ?? "Người mua đã hủy đơn.");
@@ -442,8 +446,8 @@ public class OrderActionHandler :
             EnsureSellerOrAdmin(order);
             OrderStateMachine.Resolve(order.Status, OrderAction.FailDelivery);
 
-            await RestoreStock(order, ct);
-            MarkRefundPending(order);
+            await OrderEffects.RestoreStockAsync(_context, order, ct);
+            OrderEffects.MarkRefundPending(order);
             order.CancellationReason = request.Reason;
             ChangeStatus(order, OrderAction.FailDelivery, request.Reason);
         }, ct, afterSave: order => NotifyBuyer(
@@ -461,8 +465,8 @@ public class OrderActionHandler :
             EnsureSellerOrAdmin(order);
             OrderStateMachine.Resolve(order.Status, OrderAction.SellerCancel);
 
-            await RestoreStock(order, ct);
-            MarkRefundPending(order);
+            await OrderEffects.RestoreStockAsync(_context, order, ct);
+            OrderEffects.MarkRefundPending(order);
             order.CancelledAt = _clock.UtcNow;
             order.CancellationReason = formattedReason;
             ChangeStatus(order, OrderAction.SellerCancel, formattedReason);
@@ -499,21 +503,6 @@ public class OrderActionHandler :
             "Hoàn tiền đã được xác nhận",
             $"Người mua đã xác nhận nhận tiền hoàn cho đơn hàng {order.OrderCode} - \"{ProductName(order)}\".",
             ct));
-
-    private static void MarkRefundPending(Order order)
-    {
-        // BR-PAY-07: money already sent must be tracked until it is returned.
-        if (order.PaymentStatus is not (PaymentStatus.Paid or PaymentStatus.AwaitingConfirmation))
-        {
-            return;
-        }
-
-        order.PaymentStatus = PaymentStatus.RefundPending;
-        if (order.Payment is not null)
-        {
-            order.Payment.Status = PaymentStatus.RefundPending;
-        }
-    }
 
     private async Task<OrderDetailDto> Transition(
         Guid orderId,
@@ -597,6 +586,7 @@ public class OrderActionHandler :
         var old = order.Status;
         var newStatus = OrderStateMachine.Resolve(old, action);
         order.Status = newStatus;
+        OrderEffects.SetDeadlines(order, _policy, _clock.UtcNow);
         AppendHistory(order, old, newStatus, note, action.ToString());
     }
 
@@ -643,30 +633,6 @@ public class OrderActionHandler :
 
         _context.OrderPayments.Add(payment);
         order.Payment = payment;
-    }
-
-    private async Task RestoreStock(Order order, CancellationToken ct)
-    {
-        var qty = await _context.OrderItems
-            .Where(x => x.OrderId == order.Id)
-            .SumAsync(x => (int?)x.Quantity, ct) ?? 0;
-
-        if (qty <= 0)
-        {
-            qty = 1;
-        }
-
-        var product = await _context.Products.FirstOrDefaultAsync(x => x.Id == order.ProductId, ct);
-        if (product is null)
-        {
-            return;
-        }
-
-        product.Quantity += qty;
-        if (product.Status is ProductStatus.Reserved or ProductStatus.Sold)
-        {
-            product.Status = ProductStatus.Active;
-        }
     }
 
     private bool IsAdmin() => string.Equals(_currentUser.Role, Roles.Admin, StringComparison.OrdinalIgnoreCase);

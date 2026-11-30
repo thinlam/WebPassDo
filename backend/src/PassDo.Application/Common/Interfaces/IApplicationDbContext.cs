@@ -22,6 +22,7 @@ public interface IApplicationDbContext
     DbSet<Message> Messages { get; }
     DbSet<Notification> Notifications { get; }
     DbSet<IdempotencyKey> IdempotencyKeys { get; }
+    DbSet<Attachment> Attachments { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

@@ -44,6 +44,12 @@ public class OrderDetailDto : OrderListItemDto
     public OrderPaymentDto? Payment { get; set; }
     public OrderShipmentDto? Shipment { get; set; }
     public OrderBankSnapshotDto? SellerBankAccount { get; set; }
+    public OrderBankSnapshotDto? RefundAccount { get; set; }
+    public DateTime? PaymentDueAt { get; set; }
+    public DateTime? SellerConfirmDueAt { get; set; }
+    public DateTime? PrepareDueAt { get; set; }
+    public DateTime? HandoverDueAt { get; set; }
+    public DateTime? AutoCompleteAt { get; set; }
     public IReadOnlyList<OrderItemDto> Items { get; set; } = Array.Empty<OrderItemDto>();
     public IReadOnlyList<OrderStatusHistoryDto> StatusHistory { get; set; } = Array.Empty<OrderStatusHistoryDto>();
 }
@@ -84,6 +90,7 @@ public class OrderPaymentDto
     public decimal Amount { get; set; }
     public string? TransferContent { get; set; }
     public string? ProofImageUrl { get; set; }
+    public string? RefundProofUrl { get; set; }
     public DateTime? ConfirmedAt { get; set; }
 }
 

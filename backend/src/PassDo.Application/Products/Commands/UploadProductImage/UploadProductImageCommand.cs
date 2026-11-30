@@ -83,7 +83,7 @@ public class UploadProductImageCommandHandler : IRequestHandler<UploadProductIma
             throw new ForbiddenException("You can only upload images for your own products.");
         }
 
-        if (!await HasImageSignatureAsync(request.FileStream, request.ContentType, cancellationToken))
+        if (!await PassDo.Application.Common.Helpers.ImageSignature.MatchesAsync(request.FileStream, request.ContentType, cancellationToken))
         {
             throw new PassDo.Application.Common.Exceptions.ValidationException("Tệp không phải ảnh hợp lệ (JPG, PNG, WEBP, GIF).");
         }
@@ -119,34 +119,5 @@ public class UploadProductImageCommandHandler : IRequestHandler<UploadProductIma
         await _context.SaveChangesAsync(cancellationToken);
 
         return ProductMapper.ToImageDto(image);
-    }
-
-    // BR-SEC-03: verify the file's magic bytes match the declared image type.
-    private static async Task<bool> HasImageSignatureAsync(Stream stream, string contentType, CancellationToken ct)
-    {
-        if (!stream.CanSeek)
-        {
-            return false;
-        }
-
-        var header = new byte[12];
-        stream.Position = 0;
-        var read = await stream.ReadAsync(header.AsMemory(0, header.Length), ct);
-        stream.Position = 0;
-
-        if (read < 12)
-        {
-            return false;
-        }
-
-        return contentType.ToLowerInvariant() switch
-        {
-            "image/jpeg" or "image/jpg" => header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF,
-            "image/png" => header[0] == 0x89 && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47,
-            "image/gif" => header[0] == 0x47 && header[1] == 0x49 && header[2] == 0x46 && header[3] == 0x38,
-            "image/webp" => header[0] == 0x52 && header[1] == 0x49 && header[2] == 0x46 && header[3] == 0x46
-                            && header[8] == 0x57 && header[9] == 0x45 && header[10] == 0x42 && header[11] == 0x50,
-            _ => false
-        };
     }
 }

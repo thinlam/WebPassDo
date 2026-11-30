@@ -82,7 +82,7 @@ public class OrdersController : ControllerBase
     [HttpPost("{id:guid}/payment-proof")]
     public async Task<ActionResult<ApiResponse<object>>> UploadPaymentProof(Guid id, [FromBody] UploadPaymentProofRequest request)
     {
-        var result = await _mediator.Send(new UploadPaymentProofCommand(id, request.ProofImageUrl));
+        var result = await _mediator.Send(new UploadPaymentProofCommand(id, request.AttachmentId));
         return Ok(ApiResponse<object>.Ok(result, "Payment proof uploaded."));
     }
 
@@ -126,6 +126,28 @@ public class OrdersController : ControllerBase
     {
         var result = await _mediator.Send(new ConfirmRefundCommand(id));
         return Ok(ApiResponse<object>.Ok(result, "Refund confirmed."));
+    }
+
+    [HttpPost("{id:guid}/reject-payment-proof")]
+    public async Task<ActionResult<ApiResponse<object>>> RejectPaymentProof(Guid id, [FromBody] ReasonRequest request)
+    {
+        var result = await _mediator.Send(new RejectPaymentProofCommand(id, request.Reason));
+        return Ok(ApiResponse<object>.Ok(result, "Payment proof rejected."));
+    }
+
+    [HttpPost("{id:guid}/refund-account")]
+    public async Task<ActionResult<ApiResponse<object>>> SetRefundAccount(Guid id, [FromBody] RefundAccountRequest request)
+    {
+        var result = await _mediator.Send(new SetRefundAccountCommand(
+            id, request.BankName, request.AccountNumber, request.AccountHolderName));
+        return Ok(ApiResponse<object>.Ok(result, "Refund account saved."));
+    }
+
+    [HttpPost("{id:guid}/refund-proof")]
+    public async Task<ActionResult<ApiResponse<object>>> UploadRefundProof(Guid id, [FromBody] RefundProofRequest request)
+    {
+        var result = await _mediator.Send(new UploadRefundProofCommand(id, request.AttachmentId));
+        return Ok(ApiResponse<object>.Ok(result, "Refund proof uploaded."));
     }
 
     [HttpPost("{id:guid}/mark-prepared")]

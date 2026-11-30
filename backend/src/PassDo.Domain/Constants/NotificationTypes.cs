@@ -16,5 +16,7 @@ public static class NotificationTypes
     public const string DeliveryFailed = "DeliveryFailed";
     public const string RefundPending = "RefundPending";
     public const string Refunded = "Refunded";
+    public const string PaymentProofRejected = "PaymentProofRejected";
+    public const string RefundSent = "RefundSent";
     public const string NewMessage = "NewMessage";
 }

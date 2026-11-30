@@ -517,7 +517,7 @@ public class ProductOrderReservationTests
             .Should().ThrowAsync<PassDo.Application.Common.Exceptions.ConflictException>();
 
         var buyerHandler = new OrderActionHandler(db, buyerUser.Object, shipping, clock.Object, notifications.Object);
-        await buyerHandler.Handle(new UploadPaymentProofCommand(created.Id, "/uploads/proof.png"), CancellationToken.None);
+        await buyerHandler.Handle(new UploadPaymentProofCommand(created.Id, await TestAttachments.AddAsync(db, created.Id, buyerId)), CancellationToken.None);
 
         var (sellerDb2, sellerUser2, sellerClock2) = CreateDb(dbName, sellerId);
         var sellerHandler2 = new OrderActionHandler(sellerDb2, sellerUser2.Object, shipping, sellerClock2.Object, notifications.Object);

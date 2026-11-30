@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import { useState } from 'react'
 import { ordersApi } from '../features/orders/api'
+import { PaymentPanels } from '../components/orders/PaymentPanels'
 import { useAuthStore } from '../stores/authStore'
 import { Badge, Button, EmptyState, Input, Section, Select, Spinner } from '../components/common/ui'
 import { getErrorMessage, resolveMediaUrl } from '../utils/api'
@@ -80,9 +81,6 @@ export function OrderDetailPage() {
   const confirmDeliveredM = useMutation(act(() => ordersApi.confirmDelivered(id)))
   const completeM = useMutation(act(() => ordersApi.complete(id)))
   const failDeliveryM = useMutation(act(() => ordersApi.failDelivery(id, actionNote || 'Giao thất bại')))
-
-  const [proofUrl, setProofUrl] = useState('')
-  const proofM = useMutation(act(() => ordersApi.paymentProof(id, proofUrl)))
 
   const [handoverForm, setHandoverForm] = useState<HandOverPayload>(emptyHandoverForm)
   const [carrierPreset, setCarrierPreset] = useState('')
@@ -276,17 +274,8 @@ export function OrderDetailPage() {
             {o.payment?.transferContent && (
               <p className="text-muted">Nội dung CK: {o.payment.transferContent}</p>
             )}
-            {o.payment?.proofImageUrl && (
-              <div className="mt-2">
-                <p className="text-xs text-muted">Ảnh minh chứng:</p>
-                <img
-                  src={resolveMediaUrl(o.payment.proofImageUrl) ?? ''}
-                  alt="proof"
-                  className="mt-1 max-w-xs rounded-lg"
-                />
-              </div>
-            )}
           </div>
+          <PaymentPanels order={o} isBuyer={isBuyer} isSeller={isSeller} onChanged={invalidate} />
           {o.sellerBankAccount && o.paymentMethod === 'BankTransfer' && (
             <div className="mt-3 rounded-lg border border-line bg-sand/30 p-3 text-sm">
               <p className="mb-1 font-medium">Thông tin chuyển khoản</p>
@@ -361,23 +350,6 @@ export function OrderDetailPage() {
           )}
           <div className="flex flex-wrap gap-2">
             {/* Buyer actions */}
-            {isBuyer && o.status === 'AwaitingPayment' && o.paymentMethod === 'BankTransfer' && (
-              <div className="flex w-full gap-2">
-                <Input
-                  label="URL ảnh minh chứng"
-                  value={proofUrl}
-                  onChange={(e) => setProofUrl(e.target.value)}
-                  className="flex-1"
-                />
-                <Button
-                  onClick={() => proofM.mutate()}
-                  disabled={!proofUrl || proofM.isPending}
-                  className="mt-auto"
-                >
-                  Gửi minh chứng
-                </Button>
-              </div>
-            )}
             {isBuyer && o.status === 'Shipping' && (
               <Button onClick={() => confirmDeliveredM.mutate()} disabled={confirmDeliveredM.isPending}>
                 {confirmDeliveredM.isPending ? 'Đang xác nhận...' : 'Xác nhận đã nhận hàng'}

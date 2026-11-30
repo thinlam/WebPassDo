@@ -44,14 +44,17 @@ public class CreateOrderCommandHandler : IRequestHandler<CreateOrderCommand, Ord
     private readonly IShippingCalculator _shippingCalculator;
     private readonly IDateTimeProvider _dateTimeProvider;
     private readonly INotificationService _notificationService;
+    private readonly OrderPolicyOptions _policy;
 
     public CreateOrderCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUserService,
         IShippingCalculator shippingCalculator,
         IDateTimeProvider dateTimeProvider,
-        INotificationService notificationService)
+        INotificationService notificationService,
+        OrderPolicyOptions? policy = null)
     {
+        _policy = policy ?? new OrderPolicyOptions();
         _context = context;
         _currentUserService = currentUserService;
         _shippingCalculator = shippingCalculator;
@@ -262,6 +265,7 @@ public class CreateOrderCommandHandler : IRequestHandler<CreateOrderCommand, Ord
         product.Quantity -= request.Quantity;
         product.Status = ProductStatus.Reserved;
 
+        OrderEffects.SetDeadlines(order, _policy, utcNow);
         _context.Orders.Add(order);
         if (key is not null)
         {
