@@ -38,6 +38,7 @@ public class OrdersController : ControllerBase
     }
 
     [HttpPost]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("orders")]
     public async Task<ActionResult<ApiResponse<object>>> Create([FromBody] CreateOrderRequest request)
     {
         var result = await _mediator.Send(new CreateOrderCommand(
@@ -46,7 +47,8 @@ public class OrdersController : ControllerBase
             request.ShippingAddressId,
             request.DeliverySpeed,
             request.PaymentMethod,
-            request.Note));
+            request.Note,
+            Request.Headers["Idempotency-Key"].FirstOrDefault()));
         return Ok(ApiResponse<object>.Ok(result, "Order created."));
     }
 
@@ -110,6 +112,20 @@ public class OrdersController : ControllerBase
     {
         var result = await _mediator.Send(new CancelOrderCommand(id, request?.Reason));
         return Ok(ApiResponse<object>.Ok(result, "Order cancelled."));
+    }
+
+    [HttpPost("{id:guid}/seller-cancel")]
+    public async Task<ActionResult<ApiResponse<object>>> SellerCancel(Guid id, [FromBody] RejectOrderRequest request)
+    {
+        var result = await _mediator.Send(new SellerCancelCommand(id, request.ReasonCode, request.ReasonNote));
+        return Ok(ApiResponse<object>.Ok(result, "Order cancelled."));
+    }
+
+    [HttpPost("{id:guid}/confirm-refund")]
+    public async Task<ActionResult<ApiResponse<object>>> ConfirmRefund(Guid id)
+    {
+        var result = await _mediator.Send(new ConfirmRefundCommand(id));
+        return Ok(ApiResponse<object>.Ok(result, "Refund confirmed."));
     }
 
     [HttpPost("{id:guid}/mark-prepared")]

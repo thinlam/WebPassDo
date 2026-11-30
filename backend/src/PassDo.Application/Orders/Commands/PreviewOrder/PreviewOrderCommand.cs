@@ -23,7 +23,7 @@ public class PreviewOrderCommandValidator : AbstractValidator<PreviewOrderComman
     public PreviewOrderCommandValidator()
     {
         RuleFor(x => x.ProductId).NotEmpty();
-        RuleFor(x => x.Quantity).GreaterThan(0);
+        RuleFor(x => x.Quantity).Equal(1).WithMessage("Mỗi đơn chỉ được mua 1 sản phẩm.");
         RuleFor(x => x.DeliverySpeed).IsInEnum();
         RuleFor(x => x.PaymentMethod).IsInEnum();
     }

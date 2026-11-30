@@ -8,6 +8,8 @@ public class OrderStatusHistoryConfiguration : IEntityTypeConfiguration<OrderSta
 {
     public void Configure(EntityTypeBuilder<OrderStatusHistory> builder)
     {
+        builder.Property(x => x.ActionCode).HasMaxLength(50);
+        builder.Property(x => x.ActorType).HasMaxLength(20);
         builder.ToTable("OrderStatusHistories");
         builder.HasKey(x => x.Id);
 

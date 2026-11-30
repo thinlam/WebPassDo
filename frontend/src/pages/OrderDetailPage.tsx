@@ -69,6 +69,12 @@ export function OrderDetailPage() {
       }),
     ),
   )
+  const sellerCancelM = useMutation(
+    act(() =>
+      ordersApi.sellerCancel(id, { reasonCode: rejectReasonCode, reasonNote: actionNote || undefined }),
+    ),
+  )
+  const confirmRefundM = useMutation(act(() => ordersApi.confirmRefund(id)))
   const cancelM = useMutation(act(() => ordersApi.cancel(id, actionNote || undefined)))
   const markPreparedM = useMutation(act(() => ordersApi.markPrepared(id)))
   const confirmDeliveredM = useMutation(act(() => ordersApi.confirmDelivered(id)))
@@ -333,10 +339,10 @@ export function OrderDetailPage() {
             onChange={(e) => setActionNote(e.target.value)}
             placeholder="Lý do / ghi chú (nếu cần)"
           />
-          {isSeller && ['AwaitingPayment', 'PendingSellerConfirmation'].includes(o.status) && (
+          {isSeller && ['AwaitingPayment', 'PendingSellerConfirmation', 'Preparing', 'ReadyForShipment'].includes(o.status) && (
             <div>
               <Select
-                label="Lý do từ chối (nếu từ chối đơn)"
+                label="Lý do (nếu từ chối hoặc hủy đơn)"
                 value={rejectReasonCode}
                 onChange={(e) => setRejectReasonCode(e.target.value as OrderRejectReason)}
               >
@@ -382,7 +388,22 @@ export function OrderDetailPage() {
                 {completeM.isPending ? 'Đang xác nhận...' : 'Xác nhận đã nhận hàng'}
               </Button>
             )}
-            {isBuyer && ['AwaitingPayment', 'PendingSellerConfirmation'].includes(o.status) && (
+            {isBuyer && o.paymentStatus === 'RefundPending' && (
+              <Button onClick={() => confirmRefundM.mutate()} disabled={confirmRefundM.isPending}>
+                Tôi đã nhận tiền hoàn
+              </Button>
+            )}
+            {isSeller && ['Preparing', 'ReadyForShipment'].includes(o.status) && (
+              <Button
+                variant="danger"
+                onClick={() => sellerCancelM.mutate()}
+                disabled={sellerCancelM.isPending || (rejectReasonCode === 'Other' && !actionNote.trim())}
+              >
+                Hủy đơn
+              </Button>
+            )}
+            {isBuyer && ['AwaitingPayment', 'PendingSellerConfirmation'].includes(o.status) &&
+              !(o.status === 'AwaitingPayment' && o.paymentStatus === 'AwaitingConfirmation') && (
               <Button variant="danger" onClick={() => cancelM.mutate()} disabled={cancelM.isPending}>
                 Hủy đơn
               </Button>
@@ -429,9 +450,11 @@ export function OrderDetailPage() {
             )}
             {isSeller && o.status === 'Shipping' && (
               <>
-                <Button onClick={() => confirmDeliveredM.mutate()} disabled={confirmDeliveredM.isPending}>
-                  {confirmDeliveredM.isPending ? 'Đang xác nhận...' : 'Giao thành công'}
-                </Button>
+                {user?.role === 'Admin' && (
+                  <Button onClick={() => confirmDeliveredM.mutate()} disabled={confirmDeliveredM.isPending}>
+                    {confirmDeliveredM.isPending ? 'Đang xác nhận...' : 'Xác nhận đã giao (Admin)'}
+                  </Button>
+                )}
                 <Button variant="danger" onClick={() => failDeliveryM.mutate()} disabled={failDeliveryM.isPending}>
                   Giao thất bại
                 </Button>

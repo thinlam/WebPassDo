@@ -16,6 +16,7 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(x => x.ShippingFee).HasPrecision(18, 2);
         builder.Property(x => x.GrandTotal).HasPrecision(18, 2);
         builder.Property(x => x.Price).HasPrecision(18, 2);
+        builder.Property(x => x.RowVersion).IsRowVersion();
 
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(50).IsRequired();
         builder.Property(x => x.PaymentMethod).HasConversion<string>().HasMaxLength(50).IsRequired();

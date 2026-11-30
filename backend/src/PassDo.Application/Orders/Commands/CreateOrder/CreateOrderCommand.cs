@@ -20,17 +20,19 @@ public record CreateOrderCommand(
     Guid ShippingAddressId,
     DeliverySpeed DeliverySpeed,
     PaymentMethod PaymentMethod,
-    string? Note) : IRequest<OrderDetailDto>;
+    string? Note,
+    string? IdempotencyKey = null) : IRequest<OrderDetailDto>;
 
 public class CreateOrderCommandValidator : AbstractValidator<CreateOrderCommand>
 {
     public CreateOrderCommandValidator()
     {
         RuleFor(x => x.ProductId).NotEmpty();
-        RuleFor(x => x.Quantity).GreaterThan(0);
+        RuleFor(x => x.Quantity).Equal(1).WithMessage("Mỗi đơn chỉ được mua 1 sản phẩm.");
         RuleFor(x => x.ShippingAddressId).NotEmpty();
         RuleFor(x => x.DeliverySpeed).IsInEnum();
         RuleFor(x => x.PaymentMethod).IsInEnum();
+        RuleFor(x => x.IdempotencyKey).MaximumLength(100);
         RuleFor(x => x.Note).MaximumLength(1000).When(x => !string.IsNullOrWhiteSpace(x.Note));
     }
 }
@@ -65,6 +67,17 @@ public class CreateOrderCommandHandler : IRequestHandler<CreateOrderCommand, Ord
         }
 
         var buyerId = _currentUserService.UserId.Value;
+
+        var key = string.IsNullOrWhiteSpace(request.IdempotencyKey) ? null : request.IdempotencyKey.Trim();
+        var requestHash = HashRequest(request);
+        if (key is not null)
+        {
+            var replay = await FindReplay(buyerId, key, requestHash, cancellationToken);
+            if (replay is not null)
+            {
+                return replay;
+            }
+        }
 
         var product = await _context.Products
             .Include(x => x.Images)
@@ -250,9 +263,28 @@ public class CreateOrderCommandHandler : IRequestHandler<CreateOrderCommand, Ord
         product.Status = ProductStatus.Reserved;
 
         _context.Orders.Add(order);
+        if (key is not null)
+        {
+            _context.IdempotencyKeys.Add(new Domain.Entities.IdempotencyKey
+            {
+                UserId = buyerId, Key = key, RequestHash = requestHash, OrderId = order.Id
+            });
+        }
+
         try
         {
             await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException) when (key is not null)
+        {
+            // A concurrent request with the same key may have won the race.
+            var replay = await FindReplay(buyerId, key, requestHash, cancellationToken);
+            if (replay is not null)
+            {
+                return replay;
+            }
+
+            throw new ConflictException("This product already has an active order.");
         }
         catch (DbUpdateException ex) when (IsOneActiveOrderPerProductViolation(ex))
         {
@@ -272,6 +304,28 @@ public class CreateOrderCommandHandler : IRequestHandler<CreateOrderCommand, Ord
         var created = await LoadOrder(order.Id, cancellationToken);
         return OrderMapper.ToDetailDto(created, includeSensitiveContact: true, includeFullBankAccount: true);
     }
+
+    private async Task<OrderDetailDto?> FindReplay(Guid userId, string key, string requestHash, CancellationToken ct)
+    {
+        var existing = await _context.IdempotencyKeys.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.UserId == userId && x.Key == key, ct);
+        if (existing is null)
+        {
+            return null;
+        }
+
+        if (existing.RequestHash != requestHash)
+        {
+            throw new ConflictException("Yêu cầu trùng khóa nhưng khác nội dung.");
+        }
+
+        var order = await LoadOrder(existing.OrderId, ct);
+        return OrderMapper.ToDetailDto(order, includeSensitiveContact: true, includeFullBankAccount: true);
+    }
+
+    private static string HashRequest(CreateOrderCommand r)
+        => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
+            $"{r.ProductId}|{r.Quantity}|{r.ShippingAddressId}|{r.DeliverySpeed}|{r.PaymentMethod}|{r.Note?.Trim()}")));
 
     private static bool IsOneActiveOrderPerProductViolation(DbUpdateException ex)
     {

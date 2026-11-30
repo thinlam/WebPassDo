@@ -57,6 +57,9 @@ public class Order : BaseEntity
     // Legacy field kept for migration compatibility during transition
     public decimal Price { get; set; }
 
+    // Optimistic concurrency token (BR-ORD-06).
+    public byte[] RowVersion { get; set; } = Array.Empty<byte>();
+
     public Product Product { get; set; } = null!;
     public User Buyer { get; set; } = null!;
     public User Seller { get; set; } = null!;

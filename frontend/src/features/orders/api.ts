@@ -29,7 +29,12 @@ export const ordersApi = {
     deliverySpeed: DeliverySpeed
     paymentMethod: PaymentMethod
     note?: string
-  }) => unwrap(apiClient.post<ApiResponse<OrderDetail>>('/orders', payload)),
+  }, idempotencyKey: string) =>
+    unwrap(
+      apiClient.post<ApiResponse<OrderDetail>>('/orders', payload, {
+        headers: { 'Idempotency-Key': idempotencyKey },
+      }),
+    ),
 
   myPurchases: (params: { page?: number; pageSize?: number; status?: OrderStatus } = {}) =>
     unwrap(
@@ -63,6 +68,12 @@ export const ordersApi = {
 
   cancel: (id: string, reason?: string) =>
     unwrap(apiClient.post<ApiResponse<OrderDetail>>(`/orders/${id}/cancel`, { reason })),
+
+  sellerCancel: (id: string, payload: { reasonCode: OrderRejectReason; reasonNote?: string }) =>
+    unwrap(apiClient.post<ApiResponse<OrderDetail>>(`/orders/${id}/seller-cancel`, payload)),
+
+  confirmRefund: (id: string) =>
+    unwrap(apiClient.post<ApiResponse<OrderDetail>>(`/orders/${id}/confirm-refund`)),
 
   markPrepared: (id: string) =>
     unwrap(apiClient.post<ApiResponse<OrderDetail>>(`/orders/${id}/mark-prepared`)),

@@ -9,7 +9,7 @@ public class OrderStatusTransitionTests
     [Theory]
     [InlineData(OrderStatus.Cancelled, true)]
     [InlineData(OrderStatus.DeliveryFailed, true)]
-    [InlineData(OrderStatus.Returned, true)]
+    [InlineData(OrderStatus.Returned, false)]
     [InlineData(OrderStatus.Refunded, true)]
     [InlineData(OrderStatus.Completed, true)]
     [InlineData(OrderStatus.Delivered, false)]
@@ -40,7 +40,7 @@ public class OrderStatusTransitionTests
     [InlineData(OrderStatus.ReadyForShipment, true)]
     [InlineData(OrderStatus.Shipping, true)]
     [InlineData(OrderStatus.AwaitingPayment, true)]
-    [InlineData(OrderStatus.Delivered, false)]
+    [InlineData(OrderStatus.Delivered, true)]
     [InlineData(OrderStatus.Completed, false)]
     public void IsProductReserving_ReturnsExpected(OrderStatus s, bool expected)
         => OrderStatusTransitions.IsProductReserving(s).Should().Be(expected);

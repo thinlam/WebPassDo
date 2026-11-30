@@ -155,6 +155,7 @@ public static class OrderStatusGroups
         OrderStatus.PendingSellerConfirmation,
         OrderStatus.Preparing,
         OrderStatus.ReadyForShipment,
-        OrderStatus.Shipping
+        OrderStatus.Shipping,
+        OrderStatus.Delivered
     ];
 }

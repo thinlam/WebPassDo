@@ -11,5 +11,10 @@ public static class NotificationTypes
     public const string OrderCompleted = "OrderCompleted";
     public const string OrderCancelled = "OrderCancelled";
     public const string OrderRejected = "OrderRejected";
+    public const string PaymentProofUploaded = "PaymentProofUploaded";
+    public const string PaymentConfirmed = "PaymentConfirmed";
+    public const string DeliveryFailed = "DeliveryFailed";
+    public const string RefundPending = "RefundPending";
+    public const string Refunded = "Refunded";
     public const string NewMessage = "NewMessage";
 }

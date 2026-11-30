@@ -62,6 +62,9 @@ export type OrderStatus =
   | 'DeliveryFailed'
   | 'Returned'
   | 'Refunded'
+  | 'ReturnRequested'
+  | 'Returning'
+  | 'Disputed'
 
 export type OrderRejectReason =
   | 'OutOfStock'
@@ -106,7 +109,7 @@ export type Message = {
 export type DeliverySpeed = 'Express' | 'SameDay' | 'Standard' | 'Intercity'
 export type PaymentMethod = 'BankTransfer' | 'CashOnDelivery'
 export type AcceptedPaymentOption = 'BankTransfer' | 'CashOnDelivery' | 'Both'
-export type PaymentStatus = 'Unpaid' | 'AwaitingConfirmation' | 'Paid' | 'Refunded'
+export type PaymentStatus = 'Unpaid' | 'AwaitingConfirmation' | 'Paid' | 'Refunded' | 'RefundPending'
 export type AddressType = 'Home' | 'Office'
 
 export type ProductImage = {
