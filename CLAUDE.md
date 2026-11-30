@@ -12,6 +12,10 @@ powershell -ExecutionPolicy Bypass -File scripts\check-env.ps1
 - Chỉ sửa tài liệu thì không cần Docker engine.
 - Khi dự án đổi yêu cầu (phiên bản SDK, Node, biến `.env` mới…), cập nhật `scripts/check-env.ps1` trong cùng thay đổi.
 
+## Test khi Windows chặn DLL
+
+Nếu `dotnet test` lỗi `0x800711C7` (Application Control), không đổi chính sách bảo mật của máy. Dùng `powershell -ExecutionPolicy Bypass -File scripts\test-docker.ps1` (thêm `-AddMigration <Ten>` để sinh migration).
+
 ## Tham chiếu
 
 - Cách chạy dự án: `README.md`.
