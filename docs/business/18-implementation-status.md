@@ -20,7 +20,7 @@ Trạng thái: ✅ đạt · 🟡 đạt một phần · ❌ chưa có hoặc đ
 | **T** | Unit test (92 unit + 1 integration pass trong container SDK .NET 8, 30/11) |
 | **C** | Chỉ đọc code |
 
-Giới hạn chung: **giao diện chưa được bấm thử trên trình duyệt** (chỉ `tsc`); rate limit chưa thử vượt ngưỡng; thử đua huỷ/xác nhận 15 lượt chỉ thấy nhánh xác nhận thắng; job nền mới thử đầu-cuối nhánh quá hạn thanh toán, các nhánh khác qua unit test hoặc đọc code; `dotnet test` chạy trực tiếp trên Windows bị Smart App Control chặn.
+Giới hạn chung: giao diện đã chạy tự động trên Edge ẩn cho 10 luồng (đặt hàng chuyển khoản, minh chứng, giao hàng, trả hàng, khiếu nại, Admin, hoàn tiền, danh sách đơn, khổ điện thoại); các màn khác chưa thử; rate limit chưa thử vượt ngưỡng; thử đua huỷ/xác nhận 15 lượt chỉ thấy nhánh xác nhận thắng; job nền mới thử đầu-cuối nhánh quá hạn thanh toán, các nhánh khác qua unit test hoặc đọc code; `dotnet test` chạy trực tiếp trên Windows bị Smart App Control chặn.
 
 ## 2. Tổng hợp
 
@@ -230,10 +230,12 @@ Issue cũ 01–21: đánh giá ở [16](16-audit-issues-and-project.md) §2; m�
 
 ## 7. Thứ tự đề xuất tiếp theo
 
-1. Bấm thử toàn bộ luồng trên trình duyệt.
-2. PASSDO-30, 31: outbox, nhắc hạn, timeline hai góc nhìn, bộ lọc trạng thái mới ở danh sách đơn.
-3. PASSDO-32, 35: vận chuyển.
-4. PASSDO-36, 37: uy tín, hardening.
+1. PASSDO-30, 31: outbox, nhắc hạn, timeline hai góc nhìn.
+2. PASSDO-32, 35: vận chuyển.
+3. PASSDO-36, 37: uy tín, hardening.
+4. CI chạy test tự động cho pull request.
+
+Lỗi tìm được khi thử giao diện và đã sửa: trang đặt hàng gọi `/shipping/calculate` sai tên trường (luôn 400, lỗi có từ trước); mã tiếng Anh lộ ra giao diện; khung thao tác trống ở đơn đã kết thúc; danh sách đơn thiếu tab trạng thái mới. Còn lại: thiếu favicon (`/vite.svg` 404).
 
 ## 8. Đã thay đổi gì trong code
 

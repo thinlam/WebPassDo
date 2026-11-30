@@ -341,119 +341,124 @@ export function OrderDetailPage() {
         {/* Actions */}
         {error && <p className="text-sm text-rose-700">{error}</p>}
 
-        <div className="space-y-3 rounded-2xl border border-line bg-white/80 p-4">
-          <Input
-            label="Ghi chú hành động"
-            value={actionNote}
-            onChange={(e) => setActionNote(e.target.value)}
-            placeholder="Lý do / ghi chú (nếu cần)"
-          />
-          {isSeller && ['AwaitingPayment', 'PendingSellerConfirmation', 'Preparing', 'ReadyForShipment'].includes(o.status) && (
-            <div>
-              <Select
-                label="Lý do (nếu từ chối hoặc hủy đơn)"
-                value={rejectReasonCode}
-                onChange={(e) => setRejectReasonCode(e.target.value as OrderRejectReason)}
-              >
-                {Object.entries(ORDER_REJECT_REASON_LABELS).map(([code, label]) => (
-                  <option key={code} value={code}>
-                    {label}
-                  </option>
-                ))}
-              </Select>
-              {rejectReasonCode === 'Other' && (
-                <p className="mt-1 text-xs text-muted">
-                  Vui lòng nhập lý do cụ thể vào ô "Ghi chú hành động" ở trên.
-                </p>
-              )}
-            </div>
-          )}
-          <div className="flex flex-wrap gap-2">
-            {/* Buyer actions */}
-            {isBuyer && o.status === 'Shipping' && (
-              <Button onClick={() => confirmDeliveredM.mutate()} disabled={confirmDeliveredM.isPending}>
-                {confirmDeliveredM.isPending ? 'Đang xác nhận...' : 'Xác nhận đã nhận hàng'}
-              </Button>
+        {(o.paymentStatus === 'RefundPending' ||
+          !['Completed', 'Cancelled', 'DeliveryFailed', 'Refunded', 'ReturnRequested', 'Returning', 'Returned', 'Disputed'].includes(
+            o.status,
+          )) && (
+          <div className="space-y-3 rounded-2xl border border-line bg-white/80 p-4">
+            <Input
+              label="Ghi chú hành động"
+              value={actionNote}
+              onChange={(e) => setActionNote(e.target.value)}
+              placeholder="Lý do / ghi chú (nếu cần)"
+            />
+            {isSeller && ['AwaitingPayment', 'PendingSellerConfirmation', 'Preparing', 'ReadyForShipment'].includes(o.status) && (
+              <div>
+                <Select
+                  label="Lý do (nếu từ chối hoặc hủy đơn)"
+                  value={rejectReasonCode}
+                  onChange={(e) => setRejectReasonCode(e.target.value as OrderRejectReason)}
+                >
+                  {Object.entries(ORDER_REJECT_REASON_LABELS).map(([code, label]) => (
+                    <option key={code} value={code}>
+                      {label}
+                    </option>
+                  ))}
+                </Select>
+                {rejectReasonCode === 'Other' && (
+                  <p className="mt-1 text-xs text-muted">
+                    Vui lòng nhập lý do cụ thể vào ô "Ghi chú hành động" ở trên.
+                  </p>
+                )}
+              </div>
             )}
-            {isBuyer && o.status === 'Delivered' && (
-              <Button onClick={() => completeM.mutate()} disabled={completeM.isPending}>
-                {completeM.isPending ? 'Đang xác nhận...' : 'Xác nhận đã nhận hàng'}
-              </Button>
-            )}
-            {isBuyer && o.paymentStatus === 'RefundPending' && (
-              <Button onClick={() => confirmRefundM.mutate()} disabled={confirmRefundM.isPending}>
-                Tôi đã nhận tiền hoàn
-              </Button>
-            )}
-            {isSeller && ['Preparing', 'ReadyForShipment'].includes(o.status) && (
-              <Button
-                variant="danger"
-                onClick={() => sellerCancelM.mutate()}
-                disabled={sellerCancelM.isPending || (rejectReasonCode === 'Other' && !actionNote.trim())}
-              >
-                Hủy đơn
-              </Button>
-            )}
-            {isBuyer && ['AwaitingPayment', 'PendingSellerConfirmation'].includes(o.status) &&
-              !(o.status === 'AwaitingPayment' && o.paymentStatus === 'AwaitingConfirmation') && (
-              <Button variant="danger" onClick={() => cancelM.mutate()} disabled={cancelM.isPending}>
-                Hủy đơn
-              </Button>
-            )}
-
-            {/* Seller actions */}
-            {isSeller && o.status === 'AwaitingPayment' && o.paymentStatus === 'AwaitingConfirmation' && (
-              <Button onClick={() => confirmPaymentM.mutate()} disabled={confirmPaymentM.isPending}>
-                Xác nhận thanh toán
-              </Button>
-            )}
-            {isSeller && o.status === 'PendingSellerConfirmation' && (
-              <>
-                <Button onClick={() => confirmM.mutate()} disabled={confirmM.isPending}>
-                  Xác nhận đơn
+            <div className="flex flex-wrap gap-2">
+              {/* Buyer actions */}
+              {isBuyer && o.status === 'Shipping' && (
+                <Button onClick={() => confirmDeliveredM.mutate()} disabled={confirmDeliveredM.isPending}>
+                  {confirmDeliveredM.isPending ? 'Đang xác nhận...' : 'Xác nhận đã nhận hàng'}
                 </Button>
+              )}
+              {isBuyer && o.status === 'Delivered' && (
+                <Button onClick={() => completeM.mutate()} disabled={completeM.isPending}>
+                  {completeM.isPending ? 'Đang xác nhận...' : 'Xác nhận đã nhận hàng'}
+                </Button>
+              )}
+              {isBuyer && o.paymentStatus === 'RefundPending' && (
+                <Button onClick={() => confirmRefundM.mutate()} disabled={confirmRefundM.isPending}>
+                  Tôi đã nhận tiền hoàn
+                </Button>
+              )}
+              {isSeller && ['Preparing', 'ReadyForShipment'].includes(o.status) && (
+                <Button
+                  variant="danger"
+                  onClick={() => sellerCancelM.mutate()}
+                  disabled={sellerCancelM.isPending || (rejectReasonCode === 'Other' && !actionNote.trim())}
+                >
+                  Hủy đơn
+                </Button>
+              )}
+              {isBuyer && ['AwaitingPayment', 'PendingSellerConfirmation'].includes(o.status) &&
+                !(o.status === 'AwaitingPayment' && o.paymentStatus === 'AwaitingConfirmation') && (
+                <Button variant="danger" onClick={() => cancelM.mutate()} disabled={cancelM.isPending}>
+                  Hủy đơn
+                </Button>
+              )}
+
+              {/* Seller actions */}
+              {isSeller && o.status === 'AwaitingPayment' && o.paymentStatus === 'AwaitingConfirmation' && (
+                <Button onClick={() => confirmPaymentM.mutate()} disabled={confirmPaymentM.isPending}>
+                  Xác nhận thanh toán
+                </Button>
+              )}
+              {isSeller && o.status === 'PendingSellerConfirmation' && (
+                <>
+                  <Button onClick={() => confirmM.mutate()} disabled={confirmM.isPending}>
+                    Xác nhận đơn
+                  </Button>
+                  <Button
+                    variant="danger"
+                    onClick={() => rejectM.mutate()}
+                    disabled={rejectM.isPending || (rejectReasonCode === 'Other' && !actionNote.trim())}
+                  >
+                    Từ chối
+                  </Button>
+                </>
+              )}
+              {isSeller && o.status === 'Preparing' && (
+                <Button onClick={() => markPreparedM.mutate()} disabled={markPreparedM.isPending}>
+                  Đã chuẩn bị hàng
+                </Button>
+              )}
+              {isSeller && o.status === 'ReadyForShipment' && (
+                <Button onClick={() => setShowHandoverModal(true)}>
+                  Bàn giao cho vận chuyển
+                </Button>
+              )}
+              {isSeller && ['AwaitingPayment', 'PendingSellerConfirmation'].includes(o.status) && (
                 <Button
                   variant="danger"
                   onClick={() => rejectM.mutate()}
                   disabled={rejectM.isPending || (rejectReasonCode === 'Other' && !actionNote.trim())}
                 >
-                  Từ chối
+                  Từ chối / Hủy đơn
                 </Button>
-              </>
-            )}
-            {isSeller && o.status === 'Preparing' && (
-              <Button onClick={() => markPreparedM.mutate()} disabled={markPreparedM.isPending}>
-                Đã chuẩn bị hàng
-              </Button>
-            )}
-            {isSeller && o.status === 'ReadyForShipment' && (
-              <Button onClick={() => setShowHandoverModal(true)}>
-                Bàn giao cho vận chuyển
-              </Button>
-            )}
-            {isSeller && ['AwaitingPayment', 'PendingSellerConfirmation'].includes(o.status) && (
-              <Button
-                variant="danger"
-                onClick={() => rejectM.mutate()}
-                disabled={rejectM.isPending || (rejectReasonCode === 'Other' && !actionNote.trim())}
-              >
-                Từ chối / Hủy đơn
-              </Button>
-            )}
-            {isSeller && o.status === 'Shipping' && (
-              <>
-                {user?.role === 'Admin' && (
-                  <Button onClick={() => confirmDeliveredM.mutate()} disabled={confirmDeliveredM.isPending}>
-                    {confirmDeliveredM.isPending ? 'Đang xác nhận...' : 'Xác nhận đã giao (Admin)'}
+              )}
+              {isSeller && o.status === 'Shipping' && (
+                <>
+                  {user?.role === 'Admin' && (
+                    <Button onClick={() => confirmDeliveredM.mutate()} disabled={confirmDeliveredM.isPending}>
+                      {confirmDeliveredM.isPending ? 'Đang xác nhận...' : 'Xác nhận đã giao (Admin)'}
+                    </Button>
+                  )}
+                  <Button variant="danger" onClick={() => failDeliveryM.mutate()} disabled={failDeliveryM.isPending}>
+                    Giao thất bại
                   </Button>
-                )}
-                <Button variant="danger" onClick={() => failDeliveryM.mutate()} disabled={failDeliveryM.isPending}>
-                  Giao thất bại
-                </Button>
-              </>
-            )}
+                </>
+              )}
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       {/* Handover Modal */}

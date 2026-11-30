@@ -25,6 +25,20 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   Disputed: 'Đang khiếu nại',
 }
 
+export const PARTY_LABELS: Record<string, string> = {
+  Buyer: 'Người mua',
+  Seller: 'Người bán',
+  Admin: 'Quản trị viên',
+  System: 'Hệ thống',
+}
+
+export const CONDITION_LABELS: Record<string, string> = {
+  New: 'Mới',
+  LikeNew: 'Như mới',
+  Used: 'Đã qua sử dụng',
+  Damaged: 'Có hư hỏng',
+}
+
 export function getStatusLabel(status: string): string {
   return ORDER_STATUS_LABELS[status as OrderStatus] ?? status
 }

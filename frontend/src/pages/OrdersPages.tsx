@@ -22,6 +22,12 @@ const STATUS_TABS: { key: string; label: string; value?: OrderStatus }[] = [
   { key: 'Delivered', label: 'Đã giao', value: 'Delivered' },
   { key: 'Completed', label: 'Hoàn tất', value: 'Completed' },
   { key: 'Cancelled', label: 'Đã hủy', value: 'Cancelled' },
+  { key: 'ReturnRequested', label: 'Yêu cầu trả hàng', value: 'ReturnRequested' },
+  { key: 'Returning', label: 'Đang trả hàng', value: 'Returning' },
+  { key: 'Returned', label: 'Đã trả hàng', value: 'Returned' },
+  { key: 'Disputed', label: 'Khiếu nại', value: 'Disputed' },
+  { key: 'Refunded', label: 'Đã hoàn tiền', value: 'Refunded' },
+  { key: 'DeliveryFailed', label: 'Giao thất bại', value: 'DeliveryFailed' },
 ]
 
 function StatusTabs({
